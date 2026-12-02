@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-invest_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-invest_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-invest_tracker}
+    volumes:
+      - ./.postgres_data:/var/lib/postgresql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
+      DEBUG: ${DEBUG:-True}
+      DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@db:5432/${POSTGRES_DB:-invest_tracker}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
