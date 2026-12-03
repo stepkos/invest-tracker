@@ -162,7 +162,7 @@ class Migration(migrations.Migration):
                     "source_symbol",
                     models.CharField(
                         blank=True,
-                        help_text="Symbol at the price source: Yahoo ticker (NVDA, CDR.WA, SWDA.L), CoinGecko id (bitcoin) or currency code for NBP rates (EUR). XTB '.UK' is Yahoo '.L'.",
+                        help_text="Symbol at the price source: Yahoo ticker (NVDA, CDR.WA, IWDA.L), CoinGecko id (bitcoin) or currency code for NBP rates (EUR). XTB '.UK' is Yahoo '.L'.",
                         max_length=32,
                     ),
                 ),

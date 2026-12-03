@@ -45,14 +45,14 @@ ASSETS: list[dict[str, Any]] = [
     {
         "name": "iShares Core MSCI World",
         "asset_type": AssetType.ETF,
-        "source_symbol": "SWDA.L",
-        "quote_currency": "GBP",
+        "source_symbol": "IWDA.L",
+        "quote_currency": "USD",
     },
     {
         "name": "Vanguard FTSE All-World",
         "asset_type": AssetType.ETF,
-        "source_symbol": "VWRL.L",
-        "quote_currency": "GBP",
+        "source_symbol": "VWRA.L",
+        "quote_currency": "USD",
     },
     {"name": "Bitcoin", "asset_type": AssetType.CRYPTO, "source_symbol": "bitcoin"},
     {"name": "Ethereum", "asset_type": AssetType.CRYPTO, "source_symbol": "ethereum"},

@@ -166,7 +166,7 @@ class Asset(models.Model):
         max_length=32,
         blank=True,
         help_text=(
-            "Symbol at the price source: Yahoo ticker (NVDA, CDR.WA, SWDA.L), CoinGecko id "
+            "Symbol at the price source: Yahoo ticker (NVDA, CDR.WA, IWDA.L), CoinGecko id "
             "(bitcoin) or currency code for NBP rates (EUR). XTB '.UK' is Yahoo '.L'."
         ),
     )
