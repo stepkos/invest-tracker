@@ -1,0 +1,62 @@
+[
+  {
+    "id": "yahoo-without-symbol",
+    "input": {"asset_type": "stock", "quote_currency": "USD"},
+    "errors": ["source_symbol"]
+  },
+  {
+    "id": "stock-without-currency",
+    "input": {"asset_type": "stock", "source_symbol": "NVDA"},
+    "errors": ["quote_currency"]
+  },
+  {
+    "id": "pence-is-not-a-currency-code",
+    "input": {"asset_type": "etf", "source_symbol": "SWDA.L", "quote_currency": "GBp"},
+    "errors": ["quote_currency"]
+  },
+  {
+    "id": "cash-symbol-differs-from-currency",
+    "input": {"asset_type": "currency", "source_symbol": "USD", "quote_currency": "EUR"},
+    "errors": ["source_symbol"]
+  },
+  {
+    "id": "coin-without-fine-weight",
+    "input": {"asset_type": "gold", "unit": "piece"},
+    "errors": ["fine_weight", "fine_weight_unit"]
+  },
+  {
+    "id": "metal-in-shares",
+    "input": {"asset_type": "silver", "unit": "share"},
+    "errors": ["unit"]
+  },
+  {
+    "id": "metal-price-unit-not-weight",
+    "input": {"asset_type": "gold", "price_unit": "share"},
+    "errors": ["price_unit"]
+  },
+  {
+    "id": "plain-weight-with-fine-weight",
+    "input": {"asset_type": "gold", "fine_weight": "1", "fine_weight_unit": "gram"},
+    "errors": ["fine_weight"]
+  },
+  {
+    "id": "plain-weight-with-premium",
+    "input": {"asset_type": "gold", "premium_percent": "3"},
+    "errors": ["premium_percent"]
+  },
+  {
+    "id": "stock-with-metal-fields",
+    "input": {"asset_type": "stock", "source_symbol": "NVDA", "quote_currency": "USD", "price_unit": "gram", "fine_weight": "1", "fine_weight_unit": "gram", "premium_percent": "5"},
+    "errors": ["price_unit", "fine_weight", "fine_weight_unit", "premium_percent"]
+  },
+  {
+    "id": "premium-below-minus-100",
+    "input": {"asset_type": "gold", "unit": "piece", "fine_weight": "1", "fine_weight_unit": "gram", "premium_percent": "-101"},
+    "errors": ["premium_percent"]
+  },
+  {
+    "id": "negative-fine-weight",
+    "input": {"asset_type": "gold", "unit": "piece", "fine_weight": "-1", "fine_weight_unit": "gram"},
+    "errors": ["fine_weight"]
+  }
+]

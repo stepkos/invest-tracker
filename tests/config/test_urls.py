@@ -1,5 +1,3 @@
-import pytest
-from django.contrib.auth.models import User
 from django.test import Client
 
 
@@ -17,12 +15,15 @@ def test_root_redirects_to_admin(client: Client) -> None:
     assert response["Location"] == "/admin/"
 
 
-@pytest.mark.django_db
-def test_admin_dashboard_renders_for_superuser(client: Client) -> None:
-    user = User.objects.create_superuser("admin", "admin@example.com", "pass")
-    client.force_login(user)
-
-    response = client.get("/admin/")
+def test_admin_dashboard_renders_for_superuser(admin_client: Client) -> None:
+    response = admin_client.get("/admin/")
 
     assert response.status_code == 200
     assert b"Invest Tracker" in response.content
+
+
+def test_admin_requires_login(client: Client) -> None:
+    response = client.get("/admin/")
+
+    assert response.status_code == 302
+    assert response["Location"].startswith("/admin/login/")

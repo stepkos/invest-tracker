@@ -54,6 +54,7 @@ uv run ruff check .
 uv run ruff format .
 uv run ty check
 uv run pytest          # needs the database from `docker compose up -d db`
+uv run pytest --cov    # with branch coverage; fails below 90%
 ```
 
 CI runs the same checks on every pull request, plus a Docker image build.

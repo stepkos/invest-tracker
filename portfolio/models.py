@@ -152,6 +152,7 @@ class Asset(models.Model):
                 fields=["price_source", "source_symbol"],
                 condition=~Q(source_symbol=""),
                 name="asset_unique_source_symbol",
+                violation_error_message="Another asset already uses this symbol at this source.",
             ),
         ]
 

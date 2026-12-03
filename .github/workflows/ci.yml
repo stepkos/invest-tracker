@@ -53,7 +53,9 @@ jobs:
       - name: Check for missing migrations
         run: uv run python manage.py makemigrations --check --dry-run
       - name: Tests
-        run: uv run pytest
+        run: uv run pytest --cov --cov-report=term-missing
+        env:
+          HYPOTHESIS_PROFILE: ci
 
   docker:
     runs-on: ubuntu-latest
