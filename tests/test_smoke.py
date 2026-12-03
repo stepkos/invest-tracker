@@ -1,5 +1,5 @@
 import pytest
-from django.contrib.auth import get_user_model
+from django.contrib.auth.models import User
 from django.test import Client
 
 
@@ -19,7 +19,7 @@ def test_root_redirects_to_admin(client: Client) -> None:
 
 @pytest.mark.django_db
 def test_admin_dashboard_renders_for_superuser(client: Client) -> None:
-    user = get_user_model().objects.create_superuser("admin", "admin@example.com", "pass")
+    user = User.objects.create_superuser("admin", "admin@example.com", "pass")
     client.force_login(user)
 
     response = client.get("/admin/")

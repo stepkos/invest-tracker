@@ -14,7 +14,9 @@ docker compose up --build
 docker compose exec web python manage.py createsuperuser
 ```
 
-Open http://localhost:8000/admin/.
+Open http://localhost:8000/admin/. To start with the wallet labels, the XTB location and the
+assets from the plan, run `python manage.py seed_starter_data` (safe to repeat; it never
+overwrites rows you edited).
 
 ## Run locally
 
@@ -28,6 +30,22 @@ uv run python manage.py migrate
 uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
+
+## Data model
+
+- `portfolio`: `WalletLabel` (passive, cushion, ... with chart color and optional target
+  share), `Location` (XTB, bank, safe), `Asset` (what you can buy and where its price comes
+  from), `Holding` (asset + label + location) and `Snapshot` / `SnapshotLine` (quantity of each
+  holding on a date; a missing holding counts as zero).
+- `pricing`: `PricePoint` (daily close per asset) and `FxRate` (daily PLN rate per currency).
+
+Adding an asset needs only a name, a type and usually a symbol: blank price source, unit and
+currency are filled from the type (crypto -> CoinGecko in PLN, gold -> NBP per gram, silver ->
+Yahoo `SI=F` per troy oz, cash -> NBP rate). Gold and silver can be a plain weight or a coin/bar
+(`unit = piece`) with a fine weight per piece and an optional premium %.
+
+A new snapshot in the admin is pre-filled with every non-zero line of the latest one, so you
+only change what moved.
 
 ## Checks
 
