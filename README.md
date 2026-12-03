@@ -42,7 +42,10 @@ CI runs the same checks on every pull request, plus a Docker image build.
 
 ## Configuration
 
-All settings come from environment variables; see [.env.example](.env.example).
+All settings come from environment variables (or a `.env` file). They are declared in one
+typed class, [`config/env.py`](config/env.py) (`AppSettings`, pydantic-settings): the app refuses
+to start with a clear error if a required variable is missing or a value has the wrong type.
+To add a variable, add a field there and read it in `config/settings.py`.
 
 | Variable | Default | Notes |
 | --- | --- | --- |

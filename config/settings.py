@@ -1,27 +1,20 @@
 """Django settings for invest-tracker.
 
-Configuration comes from environment variables (or a local `.env` file).
-See `.env.example` for the full list.
+Every value that differs between environments comes from `config.env.AppSettings`,
+the typed interface for environment variables. See `.env.example` for the full list.
 """
 
-from pathlib import Path
-
-import environ
+import dj_database_url
 from django.urls import reverse_lazy
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+from config.env import BASE_DIR, AppSettings
 
-env = environ.Env(
-    DEBUG=(bool, False),
-    ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
-    CSRF_TRUSTED_ORIGINS=(list, []),
-)
-environ.Env.read_env(BASE_DIR / ".env")
+app_settings = AppSettings()
 
-SECRET_KEY: str = env("SECRET_KEY")
-DEBUG: bool = env("DEBUG")
-ALLOWED_HOSTS: list[str] = env("ALLOWED_HOSTS")
-CSRF_TRUSTED_ORIGINS: list[str] = env("CSRF_TRUSTED_ORIGINS")
+SECRET_KEY = app_settings.secret_key.get_secret_value()
+DEBUG = app_settings.debug
+ALLOWED_HOSTS = app_settings.allowed_hosts
+CSRF_TRUSTED_ORIGINS = app_settings.csrf_trusted_origins
 
 INSTALLED_APPS = [
     "unfold",
@@ -65,7 +58,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
-    "default": env.db("DATABASE_URL"),
+    "default": dj_database_url.parse(app_settings.database_url),
 }
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -94,16 +87,16 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
+    SECURE_SSL_REDIRECT = app_settings.secure_ssl_redirect
     # The container health check calls /health/ over plain HTTP.
     SECURE_REDIRECT_EXEMPT = [r"^health/$"]
-    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+    SECURE_HSTS_SECONDS = app_settings.secure_hsts_seconds
 
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "root": {"handlers": ["console"], "level": app_settings.log_level},
 }
 
 UNFOLD = {
