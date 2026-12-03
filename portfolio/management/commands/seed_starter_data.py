@@ -9,7 +9,8 @@ from typing import Any
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from portfolio.models import Asset, AssetType, Location, WalletLabel
+from portfolio.constants import AssetType, LocationKind
+from portfolio.models import Asset, Location, WalletLabel
 
 WALLET_LABELS: list[dict[str, Any]] = [
     {"name": "passive", "color": "#2563eb", "sort_order": 1},
@@ -19,7 +20,7 @@ WALLET_LABELS: list[dict[str, Any]] = [
 ]
 
 LOCATIONS: list[dict[str, Any]] = [
-    {"name": "XTB", "kind": Location.Kind.BROKER},
+    {"name": "XTB", "kind": LocationKind.BROKER},
 ]
 
 # Blank fields are filled from ASSET_TYPE_DEFAULTS by Asset.full_clean().

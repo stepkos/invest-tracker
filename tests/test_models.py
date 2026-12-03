@@ -4,14 +4,8 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from portfolio.models import (
-    GRAMS_PER_TROY_OUNCE,
-    Asset,
-    AssetType,
-    PriceSource,
-    Unit,
-    convert_weight,
-)
+from portfolio.constants import GRAMS_PER_TROY_OUNCE, AssetType, PriceSource, Unit
+from portfolio.models import Asset, convert_weight
 from tests.factories import make_asset, make_holding
 
 pytestmark = pytest.mark.django_db

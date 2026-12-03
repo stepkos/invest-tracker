@@ -1,9 +1,9 @@
 from decimal import Decimal
 from typing import Any
 
+from portfolio.constants import AssetType
 from portfolio.models import (
     Asset,
-    AssetType,
     Holding,
     Location,
     Snapshot,

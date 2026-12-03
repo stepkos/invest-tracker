@@ -10,7 +10,8 @@ from typing import ClassVar
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from portfolio.models import Asset, PriceSource, currency_code_validator
+from portfolio.constants import PriceSource
+from portfolio.models import Asset, currency_code_validator
 
 
 class PricePoint(models.Model):
