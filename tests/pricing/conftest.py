@@ -1,38 +1,24 @@
-"""Fixtures for pricing tests: a fixed clock, no retry waits and replayed API responses.
+"""Fixtures for pricing tests: no retry waits and replayed API responses.
 
 `data/` holds responses recorded from the real APIs on 2026-12-06 (NBP, CoinGecko) and
 yfinance output for the same days (`yahoo_history.json`).
 """
 
-import datetime as dt
-import zoneinfo
 from collections.abc import Iterator
 from typing import Any, ClassVar
 
 import pandas as pd
 import pytest
 import respx
-import time_machine
 
 from tests.helpers import load_json
-
-WARSAW = zoneinfo.ZoneInfo("Europe/Warsaw")
-# Sunday afternoon: the last trading and NBP publication day is Friday 2026-12-04.
-NOW = dt.datetime(2026, 12, 6, 15, 30, tzinfo=WARSAW)
-TODAY = NOW.date()
-
-
-@pytest.fixture
-def frozen_now() -> Iterator[dt.datetime]:
-    with time_machine.travel(NOW, tick=False):
-        yield NOW
 
 
 @pytest.fixture(autouse=True)
 def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record retry waits instead of sleeping."""
     waits: list[float] = []
-    monkeypatch.setattr("pricing.fetchers.base.time.sleep", waits.append)
+    monkeypatch.setattr("pricing.repositories.base.time.sleep", waits.append)
     return waits
 
 
@@ -81,5 +67,5 @@ class FakeTicker:
 def fake_yahoo(monkeypatch: pytest.MonkeyPatch) -> type[FakeTicker]:
     FakeTicker.calls = []
     FakeTicker.errors = {}
-    monkeypatch.setattr("pricing.fetchers.yahoo.yf.Ticker", FakeTicker)
+    monkeypatch.setattr("pricing.repositories.yahoo.yf.Ticker", FakeTicker)
     return FakeTicker

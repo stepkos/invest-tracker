@@ -10,19 +10,15 @@ from hypothesis import strategies as st
 from portfolio.constants import AssetType, PriceSource
 from portfolio.models import Asset
 from pricing.constants import BACKFILL_TOLERANCE_DAYS, DEFAULT_BACKFILL_DAYS, FETCHED_SOURCES
-from pricing.fetchers import default_fetchers
 from pricing.models import FxRate, PricePoint
-from pricing.services import (
-    SourceReport,
-    earliest_need,
-    fetch_prices,
-    fx_currencies,
-    series_start,
-)
+from pricing.repositories import default_repositories
+from pricing.schemas import SourceReport
+from pricing.services.fetch_prices import fetch_prices, fx_currencies
+from pricing.services.planning import earliest_need, series_start
+from tests.helpers import TODAY
 from tests.portfolio.factories import AssetFactory, SnapshotFactory
-from tests.pricing.conftest import TODAY
 from tests.pricing.factories import FxRateFactory, PricePointFactory
-from tests.pricing.fakes import StaticFetcher, fetcher_set, weekdays
+from tests.pricing.fakes import StaticRepository, repository_set, weekdays
 
 FIRST_SNAPSHOT = dt.date(2026, 11, 2)
 HISTORY = weekdays(dt.date(2025, 1, 1), TODAY, "100")
@@ -110,27 +106,27 @@ def nvda(db: None) -> Asset:
 
 
 @pytest.fixture
-def yahoo() -> StaticFetcher:
-    return StaticFetcher(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD")
+def yahoo() -> StaticRepository:
+    return StaticRepository(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD")
 
 
 @pytest.fixture
-def nbp_fx() -> StaticFetcher:
-    return StaticFetcher(PriceSource.NBP_FX, {"USD": FX_HISTORY}, "PLN")
+def nbp_fx() -> StaticRepository:
+    return StaticRepository(PriceSource.NBP_FX, {"USD": FX_HISTORY}, "PLN")
 
 
 def run(
-    *fetchers: StaticFetcher,
+    *repositories: StaticRepository,
     start: dt.date | None = None,
     end: dt.date | None = None,
     sources: list[PriceSource] | None = None,
 ) -> dict[PriceSource, SourceReport]:
-    reports = fetch_prices(start, end, sources, fetchers=fetcher_set(*fetchers))
+    reports = fetch_prices(start, end, sources, repositories=repository_set(*repositories))
     return {report.source: report for report in reports}
 
 
 def test_first_run_backfills_from_the_first_snapshot(
-    nvda: Asset, yahoo: StaticFetcher, nbp_fx: StaticFetcher
+    nvda: Asset, yahoo: StaticRepository, nbp_fx: StaticRepository
 ) -> None:
     SnapshotFactory.create(taken_on=FIRST_SNAPSHOT)
 
@@ -148,14 +144,14 @@ def test_first_run_backfills_from_the_first_snapshot(
     assert (point.close, point.currency, point.source) == (Decimal(100), "USD", "yahoo")
 
 
-def test_without_a_snapshot_backfills_a_year(nvda: Asset, yahoo: StaticFetcher) -> None:
+def test_without_a_snapshot_backfills_a_year(nvda: Asset, yahoo: StaticRepository) -> None:
     run(yahoo, sources=[PriceSource.YAHOO])
 
     assert yahoo.calls == [(["NVDA"], TODAY - dt.timedelta(days=DEFAULT_BACKFILL_DAYS), TODAY)]
 
 
 def test_next_run_fills_the_gap_from_the_last_stored_day(
-    nvda: Asset, yahoo: StaticFetcher, nbp_fx: StaticFetcher
+    nvda: Asset, yahoo: StaticRepository, nbp_fx: StaticRepository
 ) -> None:
     SnapshotFactory.create(taken_on=FIRST_SNAPSHOT)
     PricePointFactory.create(asset=nvda, date=FIRST_SNAPSHOT)
@@ -173,7 +169,7 @@ def test_next_run_fills_the_gap_from_the_last_stored_day(
 
 
 def test_running_twice_changes_nothing(
-    nvda: Asset, yahoo: StaticFetcher, nbp_fx: StaticFetcher
+    nvda: Asset, yahoo: StaticRepository, nbp_fx: StaticRepository
 ) -> None:
     SnapshotFactory.create(taken_on=FIRST_SNAPSHOT)
     run(yahoo, nbp_fx)
@@ -185,7 +181,7 @@ def test_running_twice_changes_nothing(
 
 
 def test_old_snapshot_with_recent_rows_triggers_a_backfill(
-    nvda: Asset, yahoo: StaticFetcher
+    nvda: Asset, yahoo: StaticRepository
 ) -> None:
     SnapshotFactory.create(taken_on=dt.date(2026, 1, 5))
     PricePointFactory.create(asset=nvda, date=dt.date(2026, 11, 2))
@@ -197,7 +193,9 @@ def test_old_snapshot_with_recent_rows_triggers_a_backfill(
 
 def test_backfill_stops_at_the_earliest_day_the_source_has(nvda: Asset) -> None:
     SnapshotFactory.create(taken_on=dt.date(2025, 1, 6))
-    yahoo = StaticFetcher(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD", earliest=dt.date(2026, 6, 1))
+    yahoo = StaticRepository(
+        PriceSource.YAHOO, {"NVDA": HISTORY}, "USD", earliest=dt.date(2026, 6, 1)
+    )
 
     reports = run(yahoo, sources=[PriceSource.YAHOO])
 
@@ -206,7 +204,7 @@ def test_backfill_stops_at_the_earliest_day_the_source_has(nvda: Asset) -> None:
 
 
 def test_explicit_range_refetches_every_series(
-    nvda: Asset, yahoo: StaticFetcher, nbp_fx: StaticFetcher
+    nvda: Asset, yahoo: StaticRepository, nbp_fx: StaticRepository
 ) -> None:
     PricePointFactory.create(asset=nvda, date=dt.date(2026, 12, 4))
 
@@ -217,7 +215,9 @@ def test_explicit_range_refetches_every_series(
 
 
 def test_explicit_start_before_the_source_limit_is_clamped(nvda: Asset) -> None:
-    yahoo = StaticFetcher(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD", earliest=dt.date(2026, 6, 1))
+    yahoo = StaticRepository(
+        PriceSource.YAHOO, {"NVDA": HISTORY}, "USD", earliest=dt.date(2026, 6, 1)
+    )
 
     reports = run(yahoo, start=dt.date(2025, 1, 1), sources=[PriceSource.YAHOO])
 
@@ -225,7 +225,7 @@ def test_explicit_start_before_the_source_limit_is_clamped(nvda: Asset) -> None:
     assert reports[PriceSource.YAHOO].warnings == ["Yahoo Finance has no data before 2026-06-01."]
 
 
-def test_end_is_capped_at_today_and_must_follow_start(nvda: Asset, yahoo: StaticFetcher) -> None:
+def test_end_is_capped_at_today_and_must_follow_start(nvda: Asset, yahoo: StaticRepository) -> None:
     run(yahoo, start=dt.date(2026, 12, 1), end=dt.date(2027, 1, 1), sources=[PriceSource.YAHOO])
 
     assert yahoo.calls == [(["NVDA"], dt.date(2026, 12, 1), TODAY)]
@@ -234,7 +234,7 @@ def test_end_is_capped_at_today_and_must_follow_start(nvda: Asset, yahoo: Static
 
 
 def test_manual_rows_are_never_overwritten(
-    nvda: Asset, yahoo: StaticFetcher, nbp_fx: StaticFetcher
+    nvda: Asset, yahoo: StaticRepository, nbp_fx: StaticRepository
 ) -> None:
     day = dt.date(2026, 12, 2)
     PricePointFactory.create(asset=nvda, date=day, close=Decimal(999), source=PriceSource.MANUAL)
@@ -247,8 +247,8 @@ def test_manual_rows_are_never_overwritten(
     assert PricePoint.objects.get(asset=nvda, date=dt.date(2026, 12, 3)).close == 100
 
 
-def test_a_crashing_source_does_not_stop_the_others(nvda: Asset, nbp_fx: StaticFetcher) -> None:
-    yahoo = StaticFetcher(PriceSource.YAHOO, {}, "USD", crash=RuntimeError("Yahoo is down"))
+def test_a_crashing_source_does_not_stop_the_others(nvda: Asset, nbp_fx: StaticRepository) -> None:
+    yahoo = StaticRepository(PriceSource.YAHOO, {}, "USD", crash=RuntimeError("Yahoo is down"))
 
     reports = run(yahoo, nbp_fx)
 
@@ -262,7 +262,7 @@ def test_symbol_errors_and_silent_symbols_are_reported(db: None) -> None:
     AssetFactory.create(source_symbol="NVDA")
     AssetFactory.create(source_symbol="BAD")
     AssetFactory.create(source_symbol="GHOST")
-    yahoo = StaticFetcher(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD", errors={"BAD": "404"})
+    yahoo = StaticRepository(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD", errors={"BAD": "404"})
 
     reports = run(yahoo, sources=[PriceSource.YAHOO])
 
@@ -273,7 +273,7 @@ def test_symbol_errors_and_silent_symbols_are_reported(db: None) -> None:
 
 
 def test_short_range_without_prices_is_not_an_error(nvda: Asset) -> None:
-    yahoo = StaticFetcher(PriceSource.YAHOO, {}, "USD")
+    yahoo = StaticRepository(PriceSource.YAHOO, {}, "USD")
 
     reports = run(yahoo, start=dt.date(2026, 12, 5), sources=[PriceSource.YAHOO])
 
@@ -281,7 +281,7 @@ def test_short_range_without_prices_is_not_an_error(nvda: Asset) -> None:
 
 
 def test_currency_mismatch_is_stored_as_quoted_with_a_warning(nvda: Asset) -> None:
-    yahoo = StaticFetcher(PriceSource.YAHOO, {"NVDA": HISTORY}, "GBP")
+    yahoo = StaticRepository(PriceSource.YAHOO, {"NVDA": HISTORY}, "GBP")
 
     reports = run(yahoo, start=dt.date(2026, 12, 1), sources=[PriceSource.YAHOO])
 
@@ -291,7 +291,7 @@ def test_currency_mismatch_is_stored_as_quoted_with_a_warning(nvda: Asset) -> No
     ]
 
 
-def test_inactive_assets_and_other_sources_are_skipped(db: None, yahoo: StaticFetcher) -> None:
+def test_inactive_assets_and_other_sources_are_skipped(db: None, yahoo: StaticRepository) -> None:
     AssetFactory.create(source_symbol="NVDA", is_active=False)
     AssetFactory.create(crypto=True, source_symbol="bitcoin")
 
@@ -307,7 +307,7 @@ def test_assets_sharing_a_symbol_are_all_filled(db: None) -> None:
     gold_coin = AssetFactory.create(gold_coin=True)
     PricePointFactory.create(asset=gold_gram, date=FIRST_SNAPSHOT, close=Decimal(400))
     PricePointFactory.create(asset=gold_gram, date=dt.date(2026, 12, 3), close=Decimal(480))
-    gold = StaticFetcher(PriceSource.NBP_GOLD, {"": HISTORY}, "PLN")
+    gold = StaticRepository(PriceSource.NBP_GOLD, {"": HISTORY}, "PLN")
 
     run(gold, sources=[PriceSource.NBP_GOLD])
 
@@ -318,7 +318,7 @@ def test_assets_sharing_a_symbol_are_all_filled(db: None) -> None:
     assert {asset.asset_type for asset in Asset.objects.all()} == {AssetType.GOLD}
 
 
-def test_series_already_past_the_end_is_skipped(nvda: Asset, yahoo: StaticFetcher) -> None:
+def test_series_already_past_the_end_is_skipped(nvda: Asset, yahoo: StaticRepository) -> None:
     PricePointFactory.create(asset=nvda, date=dt.date(2026, 11, 2))
     PricePointFactory.create(asset=nvda, date=dt.date(2026, 12, 4))
     SnapshotFactory.create(taken_on=dt.date(2026, 11, 2))
@@ -329,5 +329,5 @@ def test_series_already_past_the_end_is_skipped(nvda: Asset, yahoo: StaticFetche
     assert reports[PriceSource.YAHOO].symbols == 0
 
 
-def test_default_fetchers_cover_every_fetched_source() -> None:
-    assert set(default_fetchers()) == set(FETCHED_SOURCES)
+def test_default_repositories_cover_every_fetched_source() -> None:
+    assert set(default_repositories()) == set(FETCHED_SOURCES)

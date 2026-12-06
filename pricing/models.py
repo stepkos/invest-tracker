@@ -1,7 +1,7 @@
 """Daily asset prices and exchange rates to PLN.
 
 One row per asset (or currency) per day. Weekends and holidays have no row; valuation
-carries the last known value forward. Rows are written by the price fetchers or by hand.
+carries the last known value forward. Rows are written by fetch_prices or by hand.
 """
 
 from decimal import Decimal
@@ -10,11 +10,13 @@ from typing import ClassVar
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from core.models import TimestampedModel, queryset_manager
 from portfolio.constants import PriceSource
 from portfolio.models import Asset, currency_code_validator
+from pricing.querysets import FxRateQuerySet, PricePointQuerySet
 
 
-class PricePoint(models.Model):
+class PricePoint(TimestampedModel):
     """Closing price of one asset on one day, per the asset's price unit."""
 
     asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="price_points")
@@ -28,7 +30,8 @@ class PricePoint(models.Model):
         help_text="Currency of the close; pence quotes are converted to GBP before saving.",
     )
     source = models.CharField(max_length=16, choices=PriceSource.choices)
-    fetched_at = models.DateTimeField(auto_now=True)
+
+    objects = queryset_manager(PricePointQuerySet)
 
     class Meta:
         ordering: ClassVar = ["-date", "asset__name"]
@@ -41,7 +44,7 @@ class PricePoint(models.Model):
         return f"{self.asset} {self.date.isoformat()}: {self.close} {self.currency}"
 
 
-class FxRate(models.Model):
+class FxRate(TimestampedModel):
     """How many PLN one unit of a currency was worth on one day (NBP table A mid rate)."""
 
     currency = models.CharField(max_length=3, validators=[currency_code_validator])
@@ -52,7 +55,8 @@ class FxRate(models.Model):
     source = models.CharField(
         max_length=16, choices=PriceSource.choices, default=PriceSource.NBP_FX
     )
-    fetched_at = models.DateTimeField(auto_now=True)
+
+    objects = queryset_manager(FxRateQuerySet)
 
     class Meta:
         ordering: ClassVar = ["-date", "currency"]

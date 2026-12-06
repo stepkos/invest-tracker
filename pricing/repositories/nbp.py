@@ -12,6 +12,7 @@ from typing import ClassVar
 import httpx
 from pydantic import BaseModel, Field, TypeAdapter
 
+from config.clients import http_client
 from portfolio.constants import PriceSource
 from pricing.constants import (
     BASE_CURRENCY,
@@ -20,14 +21,9 @@ from pricing.constants import (
     NBP_GOLD_FIRST_DATE,
     NBP_MAX_DAYS_PER_REQUEST,
 )
-from pricing.fetchers.base import (
-    FETCH_ERRORS,
-    FetchResult,
-    Quote,
-    date_chunks,
-    get_json,
-    http_client,
-)
+from pricing.repositories.base import FETCH_ERRORS, get_json
+from pricing.schemas import FetchResult, Quote
+from pricing.utils import date_chunks
 
 
 class NbpRate(BaseModel):
@@ -48,7 +44,7 @@ class NbpGoldPrice(BaseModel):
 gold_prices_adapter = TypeAdapter(list[NbpGoldPrice])
 
 
-class NbpFxFetcher:
+class NbpFxRepository:
     """PLN value of one unit of each currency (symbols are ISO codes such as USD)."""
 
     source: ClassVar[PriceSource] = PriceSource.NBP_FX
@@ -86,7 +82,7 @@ class NbpFxFetcher:
         return quotes
 
 
-class NbpGoldFetcher:
+class NbpGoldRepository:
     """NBP price of 1 g of gold (purity 1000) in PLN.
 
     There is one series, so every requested symbol (usually blank) gets the same quotes.

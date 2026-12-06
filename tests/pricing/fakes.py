@@ -1,14 +1,15 @@
-"""In-memory fetchers for service and command tests."""
+"""In-memory repositories for service and command tests."""
 
 import datetime as dt
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 from portfolio.constants import PriceSource
-from pricing.fetchers import FetchResult, PriceFetcher, Quote
+from pricing.repositories.base import PriceRepository
+from pricing.schemas import FetchResult, Quote
 
 
-class StaticFetcher:
+class StaticRepository:
     """Serves fixed daily closes and records every call as (symbols, start, end)."""
 
     def __init__(
@@ -52,9 +53,9 @@ def weekdays(start: dt.date, end: dt.date, close: str) -> dict[dt.date, Decimal]
     return {day: Decimal(close) for day in days if day.weekday() < 5}
 
 
-def fetcher_set(*fetchers: StaticFetcher) -> dict[PriceSource, PriceFetcher]:
-    by_source: dict[PriceSource, PriceFetcher] = {
-        source: StaticFetcher(source, {}, "PLN") for source in PriceSource
+def repository_set(*repositories: StaticRepository) -> dict[PriceSource, PriceRepository]:
+    by_source: dict[PriceSource, PriceRepository] = {
+        source: StaticRepository(source, {}, "PLN") for source in PriceSource
     }
-    by_source.update({fetcher.source: fetcher for fetcher in fetchers})
+    by_source.update({repository.source: repository for repository in repositories})
     return by_source

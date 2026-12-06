@@ -74,6 +74,28 @@ uv run python manage.py fetch_prices --source yahoo --to 2026-06-30
 Tests never call the APIs: `tests/pricing/data/` holds recorded responses replayed with respx,
 and yfinance is replaced at the `Ticker` boundary.
 
+## Code layout
+
+Apps (`core`, `portfolio`, `pricing`) sit at the repository root next to `config`. Inside an
+app, each kind of code has its own module:
+
+| Module | Holds |
+| --- | --- |
+| `models.py` | Django models only; they extend `core.models.TimestampedModel` (`created_at`, `updated_at`) |
+| `querysets.py` | Reusable filters and aggregates, e.g. `Asset.objects.active().priced_by(source)` |
+| `constants.py` | Enums (`TextChoices`), defaults maps and other fixed values |
+| `schemas.py` | Business models that are not stored in the database (pydantic or `TypedDict`) |
+| `utils.py` | Casts and formatting; shared ones live in `core/utils.py` |
+| `services/` or `services.py` | Use cases that combine the above, e.g. `pricing/services/fetch_prices.py` |
+| `repositories/` | Clients of external APIs that return schemas and never touch the database |
+
+`config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
+module-level clients. The current time comes only from `core.utils` (`local_now()`,
+`local_today()` in Europe/Warsaw, `utc_today()`), never from `timezone.now()` or
+`date.today()`, and tests freeze that one clock with the `frozen_now` fixture. Management
+commands extend `core.commands.CommandMessagesMixin` for styled output. Tests live in the
+top-level `tests/<app>/`.
+
 ## Checks
 
 ```sh
