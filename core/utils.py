@@ -11,17 +11,22 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.utils import timezone
 
 
-def local_now() -> dt.datetime:
+def get_local_datetime() -> dt.datetime:
     """Current moment as an aware datetime in settings.TIME_ZONE."""
     return timezone.localtime(timezone.now())
 
 
-def local_today() -> dt.date:
+def get_local_date() -> dt.date:
     """Current date in settings.TIME_ZONE; the "today" of the portfolio."""
-    return local_now().date()
+    return get_local_datetime().date()
 
 
-def utc_today() -> dt.date:
+def get_local_time() -> dt.time:
+    """Current wall-clock time in settings.TIME_ZONE."""
+    return get_local_datetime().time()
+
+
+def get_utc_date() -> dt.date:
     """Current date in UTC, for sources that cut days at midnight UTC."""
     return timezone.now().astimezone(dt.UTC).date()
 

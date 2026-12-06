@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from django.db import transaction
 from django.db.models import Min
 
-from core.utils import local_today
+from core.utils import get_local_date
 from portfolio.constants import PriceSource
 from portfolio.models import Asset, Snapshot
 from pricing.constants import (
@@ -199,7 +199,7 @@ def fetch_prices(
     With `start`, every series is fetched again from that day (an explicit backfill or
     correction). `end` defaults to today and is capped at today.
     """
-    today = local_today()
+    today = get_local_date()
     end = min(end or today, today)
     if start is not None and start > end:
         raise ValueError(f"Start {start} is after end {end}.")

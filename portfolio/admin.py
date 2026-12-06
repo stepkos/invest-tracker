@@ -84,7 +84,7 @@ class SnapshotLineInline(TabularInline):
     autocomplete_fields = ("holding",)
 
     def get_extra(self, request: HttpRequest, obj: Snapshot | None = None, **kwargs: Any) -> int:
-        if obj is None or obj.pk is None:
+        if obj is None or obj._state.adding:
             return max(len(prefill_lines()), 1)
         return 0
 
@@ -112,7 +112,8 @@ class SnapshotAdmin(ModelAdmin):
         kwargs = super().get_formset_kwargs(request, obj, inline, prefix)
         # Pre-fill only the empty add form. On POST the rows must not carry `initial`,
         # otherwise unchanged pre-filled rows count as "not changed" and are skipped.
-        if isinstance(inline, SnapshotLineInline) and obj.pk is None and request.method == "GET":
+        adding = obj._state.adding
+        if isinstance(inline, SnapshotLineInline) and adding and request.method == "GET":
             kwargs["initial"] = prefill_lines()
         return kwargs
 

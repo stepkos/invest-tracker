@@ -14,7 +14,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from django.db.models import Q
 
-from core.models import TimestampedModel, queryset_manager
+from core.models import BaseModel, queryset_manager
 from portfolio.constants import (
     ASSET_TYPE_DEFAULTS,
     GRAMS_PER_TROY_OUNCE,
@@ -45,7 +45,7 @@ def convert_weight(amount: Decimal, from_unit: str, to_unit: str) -> Decimal:
     return amount / GRAMS_PER_TROY_OUNCE
 
 
-class WalletLabel(TimestampedModel):
+class WalletLabel(BaseModel):
     """Purpose bucket for money, e.g. passive, aggressive, cushion, free flow."""
 
     name = models.CharField(max_length=64, unique=True)
@@ -72,7 +72,7 @@ class WalletLabel(TimestampedModel):
         return self.name
 
 
-class Location(TimestampedModel):
+class Location(BaseModel):
     """Where a holding is kept: a broker, bank, exchange, wallet or safe."""
 
     name = models.CharField(max_length=64, unique=True)
@@ -85,7 +85,7 @@ class Location(TimestampedModel):
         return self.name
 
 
-class Asset(TimestampedModel):
+class Asset(BaseModel):
     """Something you can own, plus where and in what unit its price comes from."""
 
     name = models.CharField(max_length=128, unique=True)
@@ -246,7 +246,7 @@ class Asset(TimestampedModel):
         return 1 + self.premium_percent / 100
 
 
-class Holding(TimestampedModel):
+class Holding(BaseModel):
     """One asset kept under one wallet label at one location."""
 
     asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name="holdings")
@@ -266,7 +266,7 @@ class Holding(TimestampedModel):
         return f"{self.asset} / {self.wallet_label} / {self.location}"
 
 
-class Snapshot(TimestampedModel):
+class Snapshot(BaseModel):
     """Full state of the portfolio on one day."""
 
     taken_on = models.DateField(unique=True)
@@ -280,7 +280,7 @@ class Snapshot(TimestampedModel):
         return f"Snapshot {self.taken_on.isoformat()}"
 
 
-class SnapshotLine(TimestampedModel):
+class SnapshotLine(BaseModel):
     """Quantity of one holding in one snapshot."""
 
     snapshot = models.ForeignKey(Snapshot, on_delete=models.CASCADE, related_name="lines")

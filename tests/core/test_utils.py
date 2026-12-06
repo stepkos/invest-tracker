@@ -8,24 +8,33 @@ import time_machine
 from hypothesis import given
 from hypothesis import strategies as st
 
-from core.utils import format_decimal, local_now, local_today, quantize, to_decimal, utc_today
+from core.utils import (
+    format_decimal,
+    get_local_date,
+    get_local_datetime,
+    get_local_time,
+    get_utc_date,
+    quantize,
+    to_decimal,
+)
 from tests.helpers import NOW, TODAY
 
 
 @pytest.mark.usefixtures("frozen_now")
-def test_local_now_is_aware_and_in_warsaw() -> None:
-    now = local_now()
+def test_get_local_datetime_is_aware_and_in_warsaw() -> None:
+    now = get_local_datetime()
 
     assert now == NOW
     assert str(now.tzinfo) == "Europe/Warsaw"
-    assert local_today() == TODAY
+    assert get_local_date() == TODAY
+    assert get_local_time() == NOW.time()
 
 
 def test_local_and_utc_dates_differ_around_midnight() -> None:
     # 00:30 in Warsaw (UTC+1 in winter) is still the previous day in UTC.
     with time_machine.travel(dt.datetime(2026, 12, 7, 23, 30, tzinfo=dt.UTC), tick=False):
-        assert local_today() == dt.date(2026, 12, 8)
-        assert utc_today() == dt.date(2026, 12, 7)
+        assert get_local_date() == dt.date(2026, 12, 8)
+        assert get_utc_date() == dt.date(2026, 12, 7)
 
 
 @pytest.mark.parametrize(

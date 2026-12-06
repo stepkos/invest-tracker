@@ -10,13 +10,13 @@ from typing import ClassVar
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from core.models import TimestampedModel, queryset_manager
+from core.models import BaseModel, queryset_manager
 from portfolio.constants import PriceSource
 from portfolio.models import Asset, currency_code_validator
 from pricing.querysets import FxRateQuerySet, PricePointQuerySet
 
 
-class PricePoint(TimestampedModel):
+class PricePoint(BaseModel):
     """Closing price of one asset on one day, per the asset's price unit."""
 
     asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="price_points")
@@ -44,7 +44,7 @@ class PricePoint(TimestampedModel):
         return f"{self.asset} {self.date.isoformat()}: {self.close} {self.currency}"
 
 
-class FxRate(TimestampedModel):
+class FxRate(BaseModel):
     """How many PLN one unit of a currency was worth on one day (NBP table A mid rate)."""
 
     currency = models.CharField(max_length=3, validators=[currency_code_validator])

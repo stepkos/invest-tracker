@@ -15,7 +15,7 @@ import httpx
 from pydantic import BaseModel
 
 from config.clients import coingecko_client
-from core.utils import to_decimal, utc_today
+from core.utils import get_utc_date, to_decimal
 from portfolio.constants import PriceSource
 from pricing.constants import (
     COINGECKO_API_URL,
@@ -49,7 +49,7 @@ class CoinGeckoRepository:
         return today - dt.timedelta(days=COINGECKO_MAX_DAYS - 1)
 
     def fetch(self, symbols: Sequence[str], start: dt.date, end: dt.date) -> FetchResult:
-        today = utc_today()
+        today = get_utc_date()
         # One extra day so the 00:00 UTC point that closes `start` is included.
         days = min((today - start).days + 1, COINGECKO_MAX_DAYS)
         result = FetchResult()
