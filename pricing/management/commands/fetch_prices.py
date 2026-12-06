@@ -5,24 +5,19 @@ day of each series and backfills new assets; with --from it refetches every seri
 that day. Exits with an error when any source or symbol failed, after saving the rest.
 """
 
-import datetime as dt
 from typing import Any
 
-from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.core.management.base import CommandError, CommandParser
 
+from core.commands import CommandMessagesMixin
 from portfolio.constants import PriceSource
 from pricing.constants import FETCHED_SOURCES
-from pricing.services import SourceReport, fetch_prices
+from pricing.schemas import SourceReport
+from pricing.services.fetch_prices import fetch_prices
+from pricing.utils import parse_date
 
 
-def parse_date(value: str) -> dt.date:
-    try:
-        return dt.date.fromisoformat(value)
-    except ValueError as error:
-        raise CommandError(f"Use a date like 2026-12-01, not {value!r}.") from error
-
-
-class Command(BaseCommand):
+class Command(CommandMessagesMixin):
     help = "Fetch FX rates and prices; fills gaps and backfills new assets."
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -51,11 +46,11 @@ class Command(BaseCommand):
             raise CommandError(str(error)) from error
         failed = 0
         for report in reports:
-            self.stdout.write(summary(report))
+            self.info(summary(report))
             for warning in report.warnings:
-                self.stdout.write(self.style.WARNING(f"  {warning}"))
+                self.warning(f"  {warning}")
             for symbol, message in sorted(report.errors.items()):
-                self.stderr.write(self.style.ERROR(f"  {symbol}: {message}"))
+                self.error(f"  {symbol}: {message}")
             failed += len(report.errors)
         if failed:
             raise CommandError(f"{failed} price series failed; the rest were saved.")

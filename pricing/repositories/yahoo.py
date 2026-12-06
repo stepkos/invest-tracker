@@ -8,29 +8,22 @@ never from the asset: London lines differ (IWDA.L is USD, SWDA.L is GBp pence).
 import datetime as dt
 import math
 from collections.abc import Sequence
-from decimal import Decimal
 from typing import Any, ClassVar
 
 import yfinance as yf
 
+from core.utils import to_decimal
 from portfolio.constants import PriceSource
-from pricing.constants import SUBUNIT_CURRENCIES, YAHOO_PRICE_DECIMALS
-from pricing.fetchers.base import FetchResult, Quote, SourceError
+from pricing.constants import YAHOO_PRICE_DECIMALS
+from pricing.repositories.base import SourceError
+from pricing.schemas import FetchResult, Quote
+from pricing.utils import to_main_unit
 
 # Surface yfinance errors (unknown symbol, HTTP errors) instead of an empty frame.
 yf.config.debug.hide_exceptions = False
 
 
-def to_main_unit(close: float, currency: str) -> tuple[Decimal, str]:
-    """Round a float close and convert pence (GBp) to pounds."""
-    value = Decimal(str(round(close, YAHOO_PRICE_DECIMALS)))
-    if currency in SUBUNIT_CURRENCIES:
-        main_currency, divisor = SUBUNIT_CURRENCIES[currency]
-        return value / divisor, main_currency
-    return value, currency.upper()
-
-
-class YahooFetcher:
+class YahooRepository:
     source: ClassVar[PriceSource] = PriceSource.YAHOO
 
     def earliest_date(self, today: dt.date) -> dt.date | None:
@@ -69,6 +62,8 @@ class YahooFetcher:
             day = timestamp.date()
             if not start <= day <= end:
                 continue
-            value, quote_currency = to_main_unit(float(close), currency)
+            value, quote_currency = to_main_unit(
+                to_decimal(float(close), YAHOO_PRICE_DECIMALS), currency
+            )
             quotes.append(Quote(symbol=symbol, date=day, close=value, currency=quote_currency))
         return quotes

@@ -1,4 +1,4 @@
-"""Fixed values for the price fetchers and the fetch_prices service."""
+"""Fixed values for the price repositories and the fetch_prices service."""
 
 import datetime as dt
 from decimal import Decimal
@@ -7,7 +7,6 @@ from portfolio.constants import PriceSource
 
 BASE_CURRENCY = "PLN"
 
-HTTP_TIMEOUT_SECONDS = 20.0
 # Waits before retrying a request that hit a rate limit or a server error.
 RETRY_DELAYS_SECONDS = (2.0, 5.0, 15.0)
 RETRY_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
@@ -22,6 +21,8 @@ COINGECKO_API_URL = "https://api.coingecko.com/api/v3"
 # The free API refuses daily history older than this.
 COINGECKO_MAX_DAYS = 365
 COINGECKO_VS_CURRENCY = "pln"
+# CoinGecko sends floats; stored closes keep this many decimal places.
+COINGECKO_PRICE_DECIMALS = 8
 
 # Yahoo quotes some London lines in pence; prices are stored in the main unit.
 SUBUNIT_CURRENCIES: dict[str, tuple[str, Decimal]] = {

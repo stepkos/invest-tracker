@@ -8,9 +8,9 @@ from django.core.management import CommandError, call_command
 
 from portfolio.constants import PriceSource
 from pricing.models import FxRate, PricePoint
+from tests.helpers import TODAY
 from tests.portfolio.factories import AssetFactory, SnapshotFactory
-from tests.pricing.conftest import TODAY
-from tests.pricing.fakes import StaticFetcher, fetcher_set, weekdays
+from tests.pricing.fakes import StaticRepository, repository_set, weekdays
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("frozen_now")]
 
@@ -18,15 +18,15 @@ HISTORY = weekdays(dt.date(2026, 11, 2), TODAY, "100")
 
 
 @pytest.fixture
-def fetchers(monkeypatch: pytest.MonkeyPatch) -> dict[PriceSource, StaticFetcher]:
+def repositories(monkeypatch: pytest.MonkeyPatch) -> dict[PriceSource, StaticRepository]:
     AssetFactory.create(name="Nvidia", source_symbol="NVDA", quote_currency="USD")
     SnapshotFactory.create(taken_on=dt.date(2026, 11, 2))
     fakes = {
-        PriceSource.YAHOO: StaticFetcher(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD"),
-        PriceSource.NBP_FX: StaticFetcher(PriceSource.NBP_FX, {"USD": HISTORY}, "PLN"),
+        PriceSource.YAHOO: StaticRepository(PriceSource.YAHOO, {"NVDA": HISTORY}, "USD"),
+        PriceSource.NBP_FX: StaticRepository(PriceSource.NBP_FX, {"USD": HISTORY}, "PLN"),
     }
-    by_source = fetcher_set(*fakes.values())
-    monkeypatch.setattr("pricing.services.default_fetchers", lambda: by_source)
+    by_source = repository_set(*fakes.values())
+    monkeypatch.setattr("pricing.services.fetch_prices.default_repositories", lambda: by_source)
     return fakes
 
 
@@ -37,7 +37,7 @@ def fetch(*args: str) -> tuple[str, str]:
 
 
 def test_fetches_every_source_and_prints_a_summary(
-    fetchers: dict[PriceSource, StaticFetcher],
+    repositories: dict[PriceSource, StaticRepository],
 ) -> None:
     out, err = fetch()
 
@@ -49,20 +49,20 @@ def test_fetches_every_source_and_prints_a_summary(
     assert FxRate.objects.count() == 25
 
 
-def test_source_and_range_options(fetchers: dict[PriceSource, StaticFetcher]) -> None:
+def test_source_and_range_options(repositories: dict[PriceSource, StaticRepository]) -> None:
     out, _ = fetch("--source", "yahoo", "--from", "2026-12-01", "--to", "2026-12-02")
 
-    assert fetchers[PriceSource.YAHOO].calls == [
+    assert repositories[PriceSource.YAHOO].calls == [
         (["NVDA"], dt.date(2026, 12, 1), dt.date(2026, 12, 2))
     ]
-    assert fetchers[PriceSource.NBP_FX].calls == []
+    assert repositories[PriceSource.NBP_FX].calls == []
     assert "NBP" not in out
 
 
 def test_failures_exit_with_an_error_after_saving_the_rest(
-    fetchers: dict[PriceSource, StaticFetcher],
+    repositories: dict[PriceSource, StaticRepository],
 ) -> None:
-    fetchers[PriceSource.YAHOO].errors = {"NVDA": "HTTP Error 404"}
+    repositories[PriceSource.YAHOO].errors = {"NVDA": "HTTP Error 404"}
     err = StringIO()
 
     with pytest.raises(CommandError, match="1 price series failed"):
@@ -72,8 +72,8 @@ def test_failures_exit_with_an_error_after_saving_the_rest(
     assert FxRate.objects.count() == 25
 
 
-def test_warnings_are_printed(fetchers: dict[PriceSource, StaticFetcher]) -> None:
-    fetchers[PriceSource.YAHOO].currency = "GBP"
+def test_warnings_are_printed(repositories: dict[PriceSource, StaticRepository]) -> None:
+    repositories[PriceSource.YAHOO].currency = "GBP"
 
     out, _ = fetch("--source", "yahoo")
 
@@ -88,7 +88,7 @@ def test_warnings_are_printed(fetchers: dict[PriceSource, StaticFetcher]) -> Non
     ],
 )
 def test_invalid_dates(
-    fetchers: dict[PriceSource, StaticFetcher], args: list[str], message: str
+    repositories: dict[PriceSource, StaticRepository], args: list[str], message: str
 ) -> None:
     with pytest.raises(CommandError, match=message):
         fetch(*args)

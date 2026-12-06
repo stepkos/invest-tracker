@@ -1,12 +1,17 @@
 """Fixtures shared by every test package."""
 
+import datetime as dt
 import os
+from collections.abc import Iterator
 
 import pytest
+import time_machine
 from django.contrib.auth.models import User
 from django.test import Client
 from hypothesis import settings as hypothesis_settings
 from pytest_django.fixtures import Settings
+
+from tests.helpers import NOW
 
 # Property tests: no per-example deadline (the first example also warms up Django) and more
 # examples in CI. Select with HYPOTHESIS_PROFILE=ci.
@@ -37,3 +42,10 @@ def admin_client(client: Client, superuser: User) -> Client:
     """Test client logged in as a superuser."""
     client.force_login(superuser)
     return client
+
+
+@pytest.fixture
+def frozen_now() -> Iterator[dt.datetime]:
+    """Freeze the clock at `tests.helpers.NOW` (no ticking)."""
+    with time_machine.travel(NOW, tick=False):
+        yield NOW

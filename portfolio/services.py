@@ -1,14 +1,10 @@
 """Snapshot helpers used by the admin."""
 
 from datetime import date
-from typing import TypedDict
 
+from core.utils import format_decimal
 from portfolio.models import Snapshot, SnapshotLine
-
-
-class LineInitial(TypedDict):
-    holding: int
-    quantity: str
+from portfolio.schemas import LineInitial
 
 
 def latest_snapshot(before: date | None = None) -> Snapshot | None:
@@ -30,6 +26,6 @@ def prefill_lines(before: date | None = None) -> list[LineInitial]:
         .order_by("holding__asset__name", "holding_id")
     )
     return [
-        LineInitial(holding=line.holding_id, quantity=format(line.quantity.normalize(), "f"))
+        LineInitial(holding=line.holding_id, quantity=format_decimal(line.quantity))
         for line in lines
     ]

@@ -6,9 +6,9 @@ made in the admin are never overwritten.
 
 from typing import Any
 
-from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from core.commands import CommandMessagesMixin
 from portfolio.constants import AssetType, LocationKind
 from portfolio.models import Asset, Location, WalletLabel
 
@@ -67,7 +67,7 @@ ASSETS: list[dict[str, Any]] = [
 ]
 
 
-class Command(BaseCommand):
+class Command(CommandMessagesMixin):
     help = "Create starter wallet labels, locations and assets. Existing rows are kept."
 
     @transaction.atomic
@@ -86,4 +86,4 @@ class Command(BaseCommand):
             asset.full_clean()
             asset.save()
             created += 1
-        self.stdout.write(self.style.SUCCESS(f"Created {created} rows."))
+        self.success(f"Created {created} rows.")

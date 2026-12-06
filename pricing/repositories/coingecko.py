@@ -12,24 +12,23 @@ from decimal import Decimal
 from typing import ClassVar
 
 import httpx
-from django.conf import settings
-from django.utils import timezone
 from pydantic import BaseModel
 
+from config.clients import coingecko_client
+from core.utils import get_utc_date, to_decimal
 from portfolio.constants import PriceSource
-from pricing.constants import COINGECKO_API_URL, COINGECKO_MAX_DAYS, COINGECKO_VS_CURRENCY
-from pricing.fetchers.base import (
-    FETCH_ERRORS,
-    FetchResult,
-    Quote,
-    SourceError,
-    get_json,
-    http_client,
+from pricing.constants import (
+    COINGECKO_API_URL,
+    COINGECKO_MAX_DAYS,
+    COINGECKO_PRICE_DECIMALS,
+    COINGECKO_VS_CURRENCY,
 )
+from pricing.repositories.base import FETCH_ERRORS, SourceError, get_json
+from pricing.schemas import FetchResult, Quote
 
 
 class MarketChartResponse(BaseModel):
-    prices: list[tuple[int, Decimal]]
+    prices: list[tuple[int, float]]
 
 
 def close_date(timestamp_ms: int) -> dt.date:
@@ -40,20 +39,17 @@ def close_date(timestamp_ms: int) -> dt.date:
     return moment.date()
 
 
-class CoinGeckoFetcher:
+class CoinGeckoRepository:
     source: ClassVar[PriceSource] = PriceSource.COINGECKO
 
     def __init__(self, client: httpx.Client | None = None) -> None:
-        if client is None:
-            api_key = settings.COINGECKO_API_KEY
-            client = http_client({"x-cg-demo-api-key": api_key} if api_key else None)
-        self.client = client
+        self.client = client or coingecko_client()
 
     def earliest_date(self, today: dt.date) -> dt.date | None:
         return today - dt.timedelta(days=COINGECKO_MAX_DAYS - 1)
 
     def fetch(self, symbols: Sequence[str], start: dt.date, end: dt.date) -> FetchResult:
-        today = timezone.now().astimezone(dt.UTC).date()
+        today = get_utc_date()
         # One extra day so the 00:00 UTC point that closes `start` is included.
         days = min((today - start).days + 1, COINGECKO_MAX_DAYS)
         result = FetchResult()
@@ -76,7 +72,7 @@ class CoinGeckoFetcher:
         for timestamp_ms, price in MarketChartResponse.model_validate(payload).prices:
             day = close_date(timestamp_ms)
             if start <= day <= end:
-                closes[day] = price
+                closes[day] = to_decimal(price, COINGECKO_PRICE_DECIMALS)
         currency = COINGECKO_VS_CURRENCY.upper()
         return [
             Quote(symbol=coin_id, date=day, close=price, currency=currency)

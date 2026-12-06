@@ -1,0 +1,37 @@
+"""Queries over daily price series: one series per asset (PricePoint) or currency (FxRate)."""
+
+import datetime as dt
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from django.db import models
+from django.db.models import Max, Min
+
+from portfolio.constants import PriceSource
+from pricing.schemas import DateRange
+
+if TYPE_CHECKING:
+    from pricing.models import FxRate, PricePoint  # noqa: F401 (used as strings in base classes)
+
+
+class DailySeriesQuerySet[M: models.Model](models.QuerySet[M]):
+    """Rows keyed by (series, date); `series_field` names the series column."""
+
+    series_field: ClassVar[str]
+
+    def date_ranges(self) -> dict[Any, DateRange]:
+        """(first, last) stored day of every series in this queryset."""
+        rows = self.values(self.series_field).annotate(first=Min("date"), last=Max("date"))
+        return {row[self.series_field]: (row["first"], row["last"]) for row in rows}
+
+    def manual_keys(self, since: dt.date) -> set[tuple[Any, dt.date]]:
+        """(series, date) of rows entered by hand from `since` on; fetches never overwrite them."""
+        manual = self.filter(source=PriceSource.MANUAL, date__gte=since)
+        return set(manual.values_list(self.series_field, "date"))
+
+
+class PricePointQuerySet(DailySeriesQuerySet["PricePoint"]):
+    series_field = "asset_id"
+
+
+class FxRateQuerySet(DailySeriesQuerySet["FxRate"]):
+    series_field = "currency"
