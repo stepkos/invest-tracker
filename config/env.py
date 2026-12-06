@@ -49,6 +49,10 @@ class AppSettings(BaseSettings):
         ge=0,
         description="HSTS max-age when DEBUG is off; 0 disables HSTS.",
     )
+    coingecko_api_key: SecretStr | None = Field(
+        default=None,
+        description="Optional CoinGecko Demo API key; prices are fetched keyless without it.",
+    )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO",
         description="Root logger level.",

@@ -4,13 +4,16 @@ version = "0.1.0"
 description = "Personal investment portfolio tracker with value history in PLN."
 requires-python = ">=3.15"
 dependencies = [
+    "curl-cffi>=0.17.0",
     "dj-database-url>=3.1.2",
     "django>=6.1",
     "django-unfold>=0.111.0",
     "gunicorn>=27.0.1",
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.4",
     "whitenoise>=6.12.0",
+    "yfinance>=1.8.0",
 ]
 
 [dependency-groups]
@@ -21,7 +24,9 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
+    "respx>=0.23.1",
     "ruff>=0.17.6",
+    "time-machine>=3.6.0",
     "ty>=1.0.0",
 ]
 
