@@ -8,10 +8,18 @@ from django.db import models
 from django.db.models import F, Max, Sum
 
 if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
+    from django.contrib.auth.models import AnonymousUser
+
     from valuation.models import DailyValuation  # noqa: F401 (used as a string in the base class)
 
 
 class DailyValuationQuerySet(models.QuerySet["DailyValuation"]):
+    def owned_by(self, owner: AbstractBaseUser | AnonymousUser | int) -> Self:
+        """Rows of the holdings of `owner` (a user or a user id)."""
+        owner_id = owner if isinstance(owner, int) else owner.pk
+        return self.filter(holding__owner_id=owner_id)
+
     def between(self, start: dt.date, end: dt.date) -> Self:
         """Rows from `start` to `end`, both included."""
         return self.filter(date__range=(start, end))

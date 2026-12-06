@@ -12,6 +12,7 @@ from hypothesis import settings as hypothesis_settings
 from pytest_django.fixtures import Settings
 
 from tests.helpers import NOW
+from tests.portfolio.factories import UserFactory
 
 # Property tests: no per-example deadline (the first example also warms up Django) and more
 # examples in CI. Select with HYPOTHESIS_PROFILE=ci.
@@ -34,7 +35,8 @@ def test_settings(settings: Settings) -> None:
 
 @pytest.fixture
 def superuser(db: None) -> User:
-    return User.objects.create_superuser("admin", "admin@example.com", "pass")
+    """The default owner of factory-built portfolio rows."""
+    return UserFactory.create()
 
 
 @pytest.fixture

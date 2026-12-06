@@ -12,7 +12,13 @@ from core.utils import quantize
 from portfolio.models import Holding, Snapshot, SnapshotLine
 from pricing.models import PricePoint
 from tests.helpers import TODAY
-from tests.portfolio.factories import AssetFactory, HoldingFactory, SnapshotLineFactory
+from tests.portfolio.factories import (
+    AssetFactory,
+    HoldingFactory,
+    SnapshotLineFactory,
+    UserFactory,
+    snapshot_with_lines,
+)
 from tests.valuation.conftest import FIRST_SNAPSHOT, LAST_PRICE_DAY, SECOND_SNAPSHOT
 from valuation.models import DailyValuation
 from valuation.schemas import MissingValue
@@ -209,3 +215,87 @@ def test_total_is_the_sum_of_positions(
                 Decimal(0),
             ) == totals.get(day, Decimal(0))
         transaction.set_rollback(True)
+
+
+class TestOwners:
+    """Each user's portfolio is valued from their own snapshots only."""
+
+    @pytest.fixture
+    def annas(self, portfolio: dict[str, Holding]) -> Holding:
+        """Anna holds 10 NVDA from 2026-11-20; same shared prices as the default owner."""
+        anna = UserFactory.create(username="anna", investor=True)
+        holding = HoldingFactory.create(owner=anna, asset=portfolio["nvda"].asset)
+        snapshot_with_lines(dt.date(2026, 11, 20), {holding: "10"})
+        return holding
+
+    def test_snapshots_of_one_user_never_value_anothers_holdings(
+        self, portfolio: dict[str, Holding], annas: Holding
+    ) -> None:
+        report = rebuild_valuations()
+
+        assert (report.start, report.end, report.saved) == (FIRST_SNAPSHOT, TODAY, 70 + 17)
+        mine = DailyValuation.objects.owned_by(portfolio["nvda"].owner)
+        assert mine.count() == 70
+        # The default owner's second snapshot (2026-11-16) doesn't end Anna's holding, and
+        # Anna's snapshot (2026-11-20) doesn't end the default owner's.
+        assert value(annas, TODAY) == Decimal("4960.00")  # 10 x 124 x 4
+        assert mine.totals_by_date()[TODAY] == Decimal("2488.00")
+
+    def test_rebuilding_one_owner_leaves_the_others_rows(
+        self, portfolio: dict[str, Holding], annas: Holding
+    ) -> None:
+        rebuild_valuations()
+        mine = DailyValuation.objects.owned_by(portfolio["nvda"].owner)
+        kept = set(mine.values_list("pk", flat=True))
+
+        report = rebuild_valuations(owner_id=annas.owner_id)
+
+        assert (report.start, report.saved) == (dt.date(2026, 11, 20), 17)
+        assert set(mine.values_list("pk", flat=True)) == kept
+
+    def test_gap_of_one_owner_does_not_widen_anothers_rebuild(
+        self, portfolio: dict[str, Holding], annas: Holding
+    ) -> None:
+        rebuild_valuations()
+        DailyValuation.objects.owned_by(annas.owner_id).delete()
+
+        report = rebuild_valuations(TODAY, owner_id=portfolio["nvda"].owner_id)
+
+        assert report.start == TODAY
+
+    def test_deleting_all_of_one_owners_snapshots_removes_only_their_rows(
+        self, portfolio: dict[str, Holding], annas: Holding
+    ) -> None:
+        rebuild_valuations()
+        Snapshot.objects.owned_by(annas.owner).delete()
+
+        rebuild_valuations()
+
+        assert not DailyValuation.objects.filter(holding=annas).exists()
+        assert DailyValuation.objects.count() == 70
+
+    def test_a_missing_price_is_reported_once_for_all_owners(
+        self, portfolio: dict[str, Holding], annas: Holding
+    ) -> None:
+        gold = AssetFactory.create(gold_gram=True, name="Gold")
+        for holding_owner, day in (
+            (portfolio["nvda"].owner, SECOND_SNAPSHOT),
+            (annas.owner, TODAY),
+        ):
+            holding = HoldingFactory.create(owner=holding_owner, asset=gold)
+            snapshot = Snapshot.objects.get(
+                owner=holding_owner, taken_on__lte=day, taken_on__gte=SECOND_SNAPSHOT
+            )
+            SnapshotLineFactory.create(snapshot=snapshot, holding=holding, quantity=Decimal(1))
+
+        report = rebuild_valuations()
+
+        assert report.missing == [
+            MissingValue(
+                asset="Gold",
+                reason="no price yet",
+                first_day=SECOND_SNAPSHOT,
+                last_day=TODAY,
+                days=21,
+            )
+        ]

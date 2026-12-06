@@ -4,11 +4,15 @@ An `Asset` is something you can buy (NVDA, bitcoin, gold, EUR cash). A `Holding`
 asset in a `WalletLabel` (passive, cushion, ...) and a `Location` (XTB, home safe, ...).
 A `Snapshot` records the quantity of every holding on one day; a holding missing from a
 snapshot counts as zero.
+
+Assets (and their prices) are shared by every user. Wallet labels, locations, holdings and
+snapshots belong to one user (`OwnedModel`), so each user has a private portfolio.
 """
 
 from decimal import Decimal
 from typing import ClassVar
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
@@ -26,7 +30,7 @@ from portfolio.constants import (
     PriceSource,
     Unit,
 )
-from portfolio.querysets import AssetQuerySet
+from portfolio.querysets import AssetQuerySet, OwnedQuerySet
 
 currency_code_validator = RegexValidator(
     r"^[A-Z]{3}$", "Use an upper-case ISO 4217 code, e.g. PLN, USD, GBP."
@@ -45,10 +49,24 @@ def convert_weight(amount: Decimal, from_unit: str, to_unit: str) -> Decimal:
     return amount / GRAMS_PER_TROY_OUNCE
 
 
-class WalletLabel(BaseModel):
+class OwnedModel(BaseModel):
+    """A row of one user's private portfolio.
+
+    Deleting the user deletes their whole portfolio.
+    """
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+", editable=False
+    )
+
+    class Meta:
+        abstract = True
+
+
+class WalletLabel(OwnedModel):
     """Purpose bucket for money, e.g. passive, aggressive, cushion, free flow."""
 
-    name = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=64)
     color = models.CharField(
         max_length=7,
         default="#4f46e5",
@@ -65,21 +83,39 @@ class WalletLabel(BaseModel):
     )
     sort_order = models.PositiveSmallIntegerField(default=0)
 
+    objects = queryset_manager(OwnedQuerySet["WalletLabel"])
+
     class Meta:
         ordering: ClassVar = ["sort_order", "name"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["owner", "name"],
+                name="wallet_label_unique_owner_name",
+                violation_error_message="You already have a wallet label with this name.",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
 
 
-class Location(BaseModel):
+class Location(OwnedModel):
     """Where a holding is kept: a broker, bank, exchange, wallet or safe."""
 
-    name = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=64)
     kind = models.CharField(max_length=16, choices=LocationKind.choices, default=LocationKind.OTHER)
+
+    objects = queryset_manager(OwnedQuerySet["Location"])
 
     class Meta:
         ordering: ClassVar = ["name"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["owner", "name"],
+                name="location_unique_owner_name",
+                violation_error_message="You already have a location with this name.",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -246,13 +282,19 @@ class Asset(BaseModel):
         return 1 + self.premium_percent / 100
 
 
-class Holding(BaseModel):
-    """One asset kept under one wallet label at one location."""
+class Holding(OwnedModel):
+    """One asset kept under one of the owner's wallet labels at one of their locations."""
 
     asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name="holdings")
-    wallet_label = models.ForeignKey(WalletLabel, on_delete=models.PROTECT, related_name="holdings")
-    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="holdings")
+    # RESTRICT, not PROTECT: a label in use can't be deleted on its own, but deleting the
+    # owner deletes it together with the holdings.
+    wallet_label = models.ForeignKey(
+        WalletLabel, on_delete=models.RESTRICT, related_name="holdings"
+    )
+    location = models.ForeignKey(Location, on_delete=models.RESTRICT, related_name="holdings")
     note = models.CharField(max_length=255, blank=True)
+
+    objects = queryset_manager(OwnedQuerySet["Holding"])
 
     class Meta:
         ordering: ClassVar = ["asset__name", "wallet_label__sort_order", "location__name"]
@@ -265,16 +307,34 @@ class Holding(BaseModel):
     def __str__(self) -> str:
         return f"{self.asset} / {self.wallet_label} / {self.location}"
 
+    def clean(self) -> None:
+        errors: dict[str, str] = {}
+        if self.wallet_label_id and self.wallet_label.owner_id != self.owner_id:
+            errors["wallet_label"] = "Choose one of your own wallet labels."
+        if self.location_id and self.location.owner_id != self.owner_id:
+            errors["location"] = "Choose one of your own locations."
+        if errors:
+            raise ValidationError(errors)
 
-class Snapshot(BaseModel):
-    """Full state of the portfolio on one day."""
 
-    taken_on = models.DateField(unique=True)
+class Snapshot(OwnedModel):
+    """Full state of one user's portfolio on one day."""
+
+    taken_on = models.DateField()
     note = models.TextField(blank=True)
+
+    objects = queryset_manager(OwnedQuerySet["Snapshot"])
 
     class Meta:
         ordering: ClassVar = ["-taken_on"]
         get_latest_by = "taken_on"
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["owner", "taken_on"],
+                name="snapshot_unique_owner_day",
+                violation_error_message="You already have a snapshot on this day.",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Snapshot {self.taken_on.isoformat()}"
@@ -284,7 +344,8 @@ class SnapshotLine(BaseModel):
     """Quantity of one holding in one snapshot."""
 
     snapshot = models.ForeignKey(Snapshot, on_delete=models.CASCADE, related_name="lines")
-    holding = models.ForeignKey(Holding, on_delete=models.PROTECT, related_name="snapshot_lines")
+    # The holding belongs to the snapshot's owner (checked by the admin form).
+    holding = models.ForeignKey(Holding, on_delete=models.RESTRICT, related_name="snapshot_lines")
     quantity = models.DecimalField(
         max_digits=28,
         decimal_places=10,

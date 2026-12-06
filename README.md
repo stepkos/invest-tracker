@@ -14,9 +14,9 @@ docker compose up --build
 docker compose exec web python manage.py createsuperuser
 ```
 
-Open http://localhost:8000/admin/. To start with the wallet labels, the XTB location and the
-assets from the plan, run `python manage.py seed_starter_data` (safe to repeat; it never
-overwrites rows you edited).
+Open http://localhost:8000/admin/. To start with the assets from the plan and your own wallet
+labels and XTB location, run `python manage.py seed_starter_data --user <your username>` (safe
+to repeat; it never overwrites rows you edited).
 
 ## Run locally
 
@@ -31,12 +31,30 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
+## Users
+
+Every user has a private portfolio: their own wallet labels, locations, holdings, snapshots,
+daily values and dashboard. Assets, prices and FX rates are shared, so each price is fetched
+once for everyone.
+
+To add someone, create a user in the admin (Users), tick "Staff status" and add them to the
+**Investors** group. The group is created on every `migrate` with the permissions an investor
+needs: full access to their own portfolio rows, adding (not changing) shared assets, and
+viewing prices and daily values. Then give them the starter labels and location with
+`python manage.py seed_starter_data --user <username>`.
+
+A user only ever sees and edits their own rows; forms offer only their own labels, locations
+and holdings. A superuser sees everyone's rows in the lists (with an Owner column and filter),
+but the dashboard always shows the logged-in user's own portfolio. Deleting a user deletes
+their portfolio.
+
 ## Data model
 
 - `portfolio`: `WalletLabel` (passive, cushion, ... with chart color and optional target
   share), `Location` (XTB, bank, safe), `Asset` (what you can buy and where its price comes
   from), `Holding` (asset + label + location) and `Snapshot` / `SnapshotLine` (quantity of each
-  holding on a date; a missing holding counts as zero).
+  holding on a date; a missing holding counts as zero). Everything but `Asset` has an `owner`;
+  names and snapshot dates are unique per owner.
 - `pricing`: `PricePoint` (daily close per asset) and `FxRate` (daily PLN rate per currency).
 - `valuation`: `DailyValuation` (quantity, price, FX rate and value in PLN of every held
   holding on every day). Derived data, rebuilt automatically and read-only in the admin.
@@ -102,12 +120,14 @@ They are rebuilt:
 - by hand with `python manage.py rebuild_valuations [--from DATE] [--to DATE]`, e.g. after
   editing data outside the admin. Without options everything is rebuilt.
 
-A partial rebuild also covers any days missing since the last stored valuation.
+A partial rebuild also covers any days missing since the last stored valuation. Each user's
+portfolio is rebuilt from their own snapshots; a snapshot edit rebuilds only its owner's
+values, while price, FX and asset edits rebuild everyone's.
 
 ## Dashboard
 
-The admin home page (http://localhost:8000/admin/) is the portfolio dashboard. It shows the
-last day that has daily values:
+The admin home page (http://localhost:8000/admin/) is the logged-in user's portfolio
+dashboard. It shows the last day that has daily values:
 
 - total value in PLN, change over the chosen period (1M, 3M, 6M, YTD, 1Y, All) and how many
   holdings have no value that day (linking to those rows);
@@ -129,7 +149,7 @@ Apps (`core`, `portfolio`, `pricing`, `valuation`, `dashboard`) sit at the repos
 | Module | Holds |
 | --- | --- |
 | `models.py` | Django models only; they extend `core.models.BaseModel` (UUID `id`, `created_at`, `updated_at`) |
-| `querysets.py` | Reusable filters and aggregates, e.g. `Asset.objects.active().priced_by(source)` |
+| `querysets.py` | Reusable filters and aggregates, e.g. `Asset.objects.active().priced_by(source)`, `Holding.objects.owned_by(user)` |
 | `constants.py` | Enums (`TextChoices`), defaults maps and other fixed values |
 | `schemas.py` | Business models that are not stored in the database (pydantic or `TypedDict`) |
 | `utils.py` | Casts and formatting; shared ones live in `core/utils.py` |
@@ -139,7 +159,9 @@ Apps (`core`, `portfolio`, `pricing`, `valuation`, `dashboard`) sit at the repos
 `config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
 module-level clients. The current time comes only from `core.utils` (`get_local_datetime()`,
 `get_local_date()`, `get_local_time()` in Europe/Warsaw, `get_utc_date()`), never from
-`timezone.now()` or `date.today()`, and tests freeze that one clock with the `frozen_now` fixture. Management
+`timezone.now()` or `date.today()`, and tests freeze that one clock with the `frozen_now` fixture.
+Admins of per-user models use `portfolio.mixins.OwnedAdminMixin` / `OwnedInlineMixin`, which
+scope lists and form choices to the owner. Management
 commands extend `core.commands.CommandMessagesMixin` for styled output. Tests live in the
 top-level `tests/<app>/`.
 

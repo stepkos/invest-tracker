@@ -5,36 +5,67 @@ from io import StringIO
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.core.management.base import CommandError
 
 from portfolio.constants import AssetType
 from portfolio.management.commands.seed_starter_data import ASSETS, LOCATIONS, WALLET_LABELS
 from portfolio.models import Asset, Location, WalletLabel
+from tests.portfolio.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
 
 
-def seed() -> str:
+def seed(*usernames: str) -> str:
     out = StringIO()
-    call_command("seed_starter_data", stdout=out)
+    args = [arg for username in usernames for arg in ("--user", username)]
+    call_command("seed_starter_data", *args, stdout=out)
     return out.getvalue()
 
 
 def test_creates_everything_once() -> None:
+    UserFactory.create()
     expected = len(WALLET_LABELS) + len(LOCATIONS) + len(ASSETS)
 
-    assert f"Created {expected} rows." in seed()
-    assert "Created 0 rows." in seed()
+    assert f"Created {expected} rows." in seed("admin")
+    assert "Created 0 rows." in seed("admin")
     assert WalletLabel.objects.count() == len(WALLET_LABELS)
     assert Location.objects.count() == len(LOCATIONS)
     assert Asset.objects.count() == len(ASSETS)
 
 
+def test_without_user_creates_only_shared_assets() -> None:
+    assert f"Created {len(ASSETS)} rows." in seed()
+    assert not WalletLabel.objects.exists()
+    assert not Location.objects.exists()
+
+
+def test_each_user_gets_their_own_labels_and_locations() -> None:
+    admin = UserFactory.create()
+    anna = UserFactory.create(username="anna", investor=True)
+    seed("admin")
+
+    expected = len(WALLET_LABELS) + len(LOCATIONS)
+    assert f"Created {expected} rows." in seed("admin", "anna")
+    for owner in (admin, anna):
+        assert WalletLabel.objects.owned_by(owner).count() == len(WALLET_LABELS)
+        assert Location.objects.owned_by(owner).count() == len(LOCATIONS)
+    assert Asset.objects.count() == len(ASSETS)
+
+
+def test_unknown_user_is_an_error() -> None:
+    with pytest.raises(CommandError, match="No user named 'nobody'"):
+        seed("nobody")
+
+    assert not Asset.objects.exists()
+
+
 def test_keeps_rows_edited_in_admin() -> None:
-    seed()
+    UserFactory.create()
+    seed("admin")
     WalletLabel.objects.filter(name="passive").update(color="#000000")
     Asset.objects.filter(name="Nvidia").update(is_active=False)
 
-    seed()
+    seed("admin")
 
     assert WalletLabel.objects.get(name="passive").color == "#000000"
     assert Asset.objects.get(name="Nvidia").is_active is False
@@ -80,8 +111,10 @@ def test_invalid_starter_asset_rolls_back_everything(monkeypatch: pytest.MonkeyP
     broken = [*ASSETS, {"name": "Broken", "asset_type": AssetType.STOCK}]
     monkeypatch.setattr("portfolio.management.commands.seed_starter_data.ASSETS", broken)
 
+    UserFactory.create()
+
     with pytest.raises(ValidationError, match="source_symbol"):
-        seed()
+        seed("admin")
 
     assert not Asset.objects.exists()
     assert not WalletLabel.objects.exists()

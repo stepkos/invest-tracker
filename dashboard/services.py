@@ -1,4 +1,4 @@
-"""Builds the dashboard from stored daily valuations (one query per widget)."""
+"""Builds a user's dashboard from their stored daily valuations (one query per widget)."""
 
 import datetime as dt
 import uuid
@@ -19,35 +19,43 @@ from dashboard.schemas import Breakdown, Dashboard, HistoryPoint, HoldingRow, Sl
 from dashboard.utils import chart_color, history_start, share_percent
 from portfolio.constants import AssetType, Unit
 from portfolio.models import Location, WalletLabel
+from portfolio.services import Owner
 from valuation.models import DailyValuation
 from valuation.querysets import DailyValuationQuerySet
 
 
-def build_dashboard(period: HistoryPeriod) -> Dashboard:
-    """Dashboard for the last valued day, with value history over `period`."""
-    as_of = DailyValuation.objects.last_date()
+def build_dashboard(owner: Owner, period: HistoryPeriod) -> Dashboard:
+    """Dashboard of `owner`'s portfolio on its last valued day, with history over `period`.
+
+    Always the owner's own portfolio, also for a superuser: totals of several people's
+    money mean nothing.
+    """
+    valuations = DailyValuation.objects.owned_by(owner)
+    as_of = valuations.last_date()
     if as_of is None:
         return Dashboard(period=period)
-    day = DailyValuation.objects.on(as_of)
+    day = valuations.on(as_of)
     total = day.totals_by_date().get(as_of, Decimal(0))
     return Dashboard(
         as_of=as_of,
         total_pln=total,
         period=period,
-        history=value_history(history_start(period, as_of), as_of),
+        history=value_history(valuations, history_start(period, as_of), as_of),
         breakdowns=[
             wallet_label_breakdown(day, total),
             asset_type_breakdown(day, total),
-            location_breakdown(day, total),
+            location_breakdown(owner, day, total),
         ],
         holdings=holding_rows(day, total),
         missing_count=day.without_value().count(),
     )
 
 
-def value_history(start: dt.date | None, end: dt.date) -> list[HistoryPoint]:
+def value_history(
+    valuations: DailyValuationQuerySet, start: dt.date | None, end: dt.date
+) -> list[HistoryPoint]:
     """Portfolio value per day from `start` (or the first valued day) to `end`."""
-    rows = DailyValuation.objects.filter(date__lte=end)
+    rows = valuations.filter(date__lte=end)
     if start is not None:
         rows = rows.filter(date__gte=start)
     return [HistoryPoint(date=day, value_pln=value) for day, value in rows.totals_by_date().items()]
@@ -83,9 +91,9 @@ def asset_type_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdo
     return Breakdown(key="asset_type", title="By asset type", slices=slices)
 
 
-def location_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdown:
-    """Value per location; colors follow the alphabetical order of all locations."""
-    locations = list(Location.objects.order_by("name"))
+def location_breakdown(owner: Owner, day: DailyValuationQuerySet, total: Decimal) -> Breakdown:
+    """Value per location; colors follow the alphabetical order of the owner's locations."""
+    locations = list(Location.objects.owned_by(owner).order_by("name"))
     slot = {location.pk: index for index, location in enumerate(locations)}
     names = {location.pk: location.name for location in locations}
     totals: Mapping[uuid.UUID, Decimal] = day.totals_by("holding__location")

@@ -20,7 +20,7 @@ from dashboard.utils import doughnut_chart_json, line_chart_json, parse_period
 def dashboard_callback(request: HttpRequest, context: dict[str, Any]) -> dict[str, Any]:
     """Settings UNFOLD["DASHBOARD_CALLBACK"]; `?period=1y` picks the history range."""
     period = parse_period(request.GET.get("period"), DEFAULT_HISTORY_PERIOD)
-    dashboard = build_dashboard(period)
+    dashboard = build_dashboard(request.user, period)
     context.update(
         dashboard=dashboard,
         chart_palette=list(zip(CHART_COLORS_LIGHT, CHART_COLORS_DARK, strict=True)),

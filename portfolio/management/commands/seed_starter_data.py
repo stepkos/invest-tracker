@@ -1,11 +1,14 @@
-"""Create the starter wallet labels, the XTB location and the assets Jacob holds.
+"""Create the starter assets, and the starter wallet labels and XTB location of a user.
 
-Safe to run more than once: existing rows (matched by name) are left untouched, so edits
-made in the admin are never overwritten.
+Assets are shared by every user. With `--user` the user also gets their own starter labels
+and location. Safe to run more than once: existing rows (matched by name) are left
+untouched, so edits made in the admin are never overwritten.
 """
 
 from typing import Any
 
+from django.contrib.auth.models import User
+from django.core.management.base import CommandError, CommandParser
 from django.db import transaction
 
 from core.commands import CommandMessagesMixin
@@ -68,17 +71,39 @@ ASSETS: list[dict[str, Any]] = [
 
 
 class Command(CommandMessagesMixin):
-    help = "Create starter wallet labels, locations and assets. Existing rows are kept."
+    help = (
+        "Create the shared starter assets and, with --user, that user's starter wallet labels "
+        "and locations. Existing rows are kept."
+    )
+
+    def add_arguments(self, parser: CommandParser) -> None:
+        parser.add_argument(
+            "--user",
+            dest="usernames",
+            action="append",
+            default=[],
+            metavar="USERNAME",
+            help="Also create this user's wallet labels and locations (repeatable).",
+        )
 
     @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:
         created = 0
-        for values in WALLET_LABELS:
-            _, is_new = WalletLabel.objects.get_or_create(name=values["name"], defaults=values)
-            created += is_new
-        for values in LOCATIONS:
-            _, is_new = Location.objects.get_or_create(name=values["name"], defaults=values)
-            created += is_new
+        for username in options["usernames"]:
+            try:
+                owner = User.objects.get(username=username)
+            except User.DoesNotExist as error:
+                raise CommandError(f"No user named {username!r}.") from error
+            for values in WALLET_LABELS:
+                _, is_new = WalletLabel.objects.get_or_create(
+                    owner=owner, name=values["name"], defaults=values
+                )
+                created += is_new
+            for values in LOCATIONS:
+                _, is_new = Location.objects.get_or_create(
+                    owner=owner, name=values["name"], defaults=values
+                )
+                created += is_new
         for values in ASSETS:
             if Asset.objects.filter(name=values["name"]).exists():
                 continue

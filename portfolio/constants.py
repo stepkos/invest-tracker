@@ -84,3 +84,18 @@ ASSET_TYPE_DEFAULTS: dict[str, dict[str, str]] = {
         "quote_currency": "PLN",
     },
 }
+
+# Group for users who keep their own portfolio in the admin. Created (and given at least
+# these permissions) after every `migrate`; add a user to it and tick "Staff status".
+# Assets and prices are shared, so investors may add assets but not change existing ones.
+INVESTOR_GROUP = "Investors"
+INVESTOR_PERMISSIONS: dict[str, list[str]] = {
+    "portfolio": [
+        f"{action}_{model}"
+        for model in ("walletlabel", "location", "holding", "snapshot", "snapshotline")
+        for action in ("add", "change", "delete", "view")
+    ]
+    + ["add_asset", "view_asset"],
+    "pricing": ["view_pricepoint", "view_fxrate"],
+    "valuation": ["view_dailyvaluation"],
+}

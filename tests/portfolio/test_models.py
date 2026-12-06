@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, RestrictedError
 
 from portfolio.models import Asset, Holding, Location, Snapshot, SnapshotLine, WalletLabel
 from tests.portfolio.factories import (
@@ -15,7 +15,9 @@ from tests.portfolio.factories import (
     LocationFactory,
     SnapshotFactory,
     SnapshotLineFactory,
+    UserFactory,
     WalletLabelFactory,
+    snapshot_with_lines,
 )
 
 pytestmark = pytest.mark.django_db
@@ -49,18 +51,29 @@ class TestWalletLabel:
 
         assert [label.name for label in WalletLabel.objects.all()] == ["c", "a", "b"]
 
-    def test_name_is_unique(self) -> None:
-        WalletLabel.objects.create(name="passive")
+    def test_name_is_unique_per_owner(self) -> None:
+        owner = UserFactory.create()
+        WalletLabel.objects.create(owner=owner, name="passive")
+        WalletLabel.objects.create(owner=UserFactory.create(username="anna"), name="passive")
 
         with pytest.raises(IntegrityError):
-            WalletLabel.objects.create(name="passive")
+            WalletLabel.objects.create(owner=owner, name="passive")
 
 
-def test_location_str_and_default_kind() -> None:
-    location = Location.objects.create(name="Home safe")
+class TestLocation:
+    def test_str_and_default_kind(self) -> None:
+        location = Location.objects.create(owner=UserFactory.create(), name="Home safe")
 
-    assert str(location) == "Home safe"
-    assert location.kind == "other"
+        assert str(location) == "Home safe"
+        assert location.kind == "other"
+
+    def test_name_is_unique_per_owner(self) -> None:
+        owner = UserFactory.create()
+        Location.objects.create(owner=owner, name="XTB")
+        Location.objects.create(owner=UserFactory.create(username="anna"), name="XTB")
+
+        with pytest.raises(IntegrityError):
+            Location.objects.create(owner=owner, name="XTB")
 
 
 class TestAsset:
@@ -115,18 +128,49 @@ class TestHolding:
     def test_str(self, nvda_holding: Holding) -> None:
         assert str(nvda_holding) == "Nvidia / passive / XTB"
 
-    @pytest.mark.parametrize("related", ["asset", "wallet_label", "location"])
-    def test_used_objects_cannot_be_deleted(self, nvda_holding: Holding, related: str) -> None:
-        with pytest.raises(ProtectedError):
+    @pytest.mark.parametrize(
+        ("related", "error"),
+        [
+            ("asset", ProtectedError),
+            ("wallet_label", RestrictedError),
+            ("location", RestrictedError),
+        ],
+    )
+    def test_used_objects_cannot_be_deleted(
+        self, nvda_holding: Holding, related: str, error: type[Exception]
+    ) -> None:
+        with pytest.raises(error):
             getattr(nvda_holding, related).delete()
+
+    @pytest.mark.parametrize("related", ["wallet_label", "location"])
+    def test_label_and_location_must_be_the_owners(
+        self, nvda_holding: Holding, related: str
+    ) -> None:
+        anna = UserFactory.create(username="anna", investor=True)
+        others = {
+            "wallet_label": WalletLabelFactory.create(owner=anna, name="passive"),
+            "location": LocationFactory.create(owner=anna, name="XTB"),
+        }
+        setattr(nvda_holding, related, others[related])
+
+        with pytest.raises(ValidationError) as error:
+            nvda_holding.full_clean()
+
+        assert set(error.value.message_dict) == {related}
+
+    def test_own_label_and_location_are_valid(self, nvda_holding: Holding) -> None:
+        nvda_holding.full_clean()
 
 
 class TestSnapshot:
-    def test_one_snapshot_per_day(self) -> None:
-        SnapshotFactory.create(taken_on=dt.date(2026, 6, 30))
+    def test_one_snapshot_per_day_and_owner(self) -> None:
+        snapshot = SnapshotFactory.create(taken_on=dt.date(2026, 6, 30))
+        SnapshotFactory.create(
+            taken_on=dt.date(2026, 6, 30), owner=UserFactory.create(username="anna")
+        )
 
         with pytest.raises(IntegrityError):
-            Snapshot.objects.create(taken_on=dt.date(2026, 6, 30))
+            Snapshot.objects.create(owner=snapshot.owner, taken_on=dt.date(2026, 6, 30))
 
     def test_newest_first(self) -> None:
         SnapshotFactory.create(taken_on=dt.date(2026, 1, 1))
@@ -151,8 +195,24 @@ class TestSnapshot:
     def test_holding_used_in_snapshot_cannot_be_deleted(self) -> None:
         line = SnapshotLineFactory.create()
 
-        with pytest.raises(ProtectedError):
+        with pytest.raises(RestrictedError):
             line.holding.delete()
+
+
+def test_deleting_a_user_deletes_only_their_portfolio() -> None:
+    mine = HoldingFactory.create()
+    anna = UserFactory.create(username="anna", investor=True)
+    theirs = HoldingFactory.create(owner=anna, asset=mine.asset)
+    snapshot_with_lines(dt.date(2026, 6, 30), {mine: "1"})
+    snapshot_with_lines(dt.date(2026, 6, 30), {theirs: "2"})
+
+    anna.delete()
+
+    assert list(Holding.objects.all()) == [mine]
+    assert list(SnapshotLine.objects.values_list("holding", flat=True)) == [mine.pk]
+    assert WalletLabel.objects.get().owner == mine.owner
+    assert Location.objects.get().owner == mine.owner
+    assert Asset.objects.get() == mine.asset
 
 
 class TestSnapshotLine:

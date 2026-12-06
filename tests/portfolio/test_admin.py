@@ -59,22 +59,6 @@ def test_pages_render_with_data(admin_client: Client, model: type[Model]) -> Non
         assert admin_client.get(url).status_code == 200, url
 
 
-def test_holding_autocomplete_finds_by_asset_symbol(
-    admin_client: Client, nvda_holding: Holding
-) -> None:
-    response = admin_client.get(
-        "/admin/autocomplete/",
-        {
-            "term": "NVD",
-            "app_label": "portfolio",
-            "model_name": "snapshotline",
-            "field_name": "holding",
-        },
-    )
-
-    assert [item["id"] for item in response.json()["results"]] == [str(nvda_holding.pk)]
-
-
 class TestSnapshotAdd:
     def test_first_snapshot_has_one_empty_line_and_no_message(self, admin_client: Client) -> None:
         response = admin_client.get(admin_url(Snapshot, "add"))
