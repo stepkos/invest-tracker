@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "portfolio",
     "pricing",
     "valuation",
+    "dashboard",
 ]
 
 MIDDLEWARE = [
@@ -114,4 +115,5 @@ UNFOLD = {
     "SITE_URL": reverse_lazy("admin:index"),
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,
+    "DASHBOARD_CALLBACK": "dashboard.views.dashboard_callback",
 }

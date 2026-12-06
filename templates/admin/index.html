@@ -1,0 +1,188 @@
+{% extends "admin/base.html" %}
+{% comment %}
+Portfolio dashboard on the admin index. Data comes from dashboard.views.dashboard_callback
+(settings UNFOLD["DASHBOARD_CALLBACK"]); charts are drawn by Unfold's own Chart.js script,
+which reads every <canvas class="chart"> and resolves var(--...) colors from :root.
+{% endcomment %}
+
+{% load i18n unfold %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <style>
+        :root {
+            --chart-surface: #ffffff;
+            {% for light, dark in chart_palette %}--chart-{{ forloop.counter }}: {{ light }};
+            {% endfor %}
+        }
+        html.dark {
+            --chart-surface: var(--color-base-900);
+            {% for light, dark in chart_palette %}--chart-{{ forloop.counter }}: {{ dark }};
+            {% endfor %}
+        }
+        .dashboard-chart { position: relative; width: 100%; }
+        .dashboard-chart--history { height: 320px; }
+        .dashboard-chart--doughnut { height: 200px; }
+        .dashboard-swatch {
+            border-radius: 9999px;
+            display: inline-block;
+            flex-shrink: 0;
+            height: 10px;
+            width: 10px;
+        }
+        .dashboard-table td, .dashboard-table th { padding: 8px 12px; white-space: nowrap; }
+        .dashboard-table .num { font-variant-numeric: tabular-nums; text-align: right; }
+        .dashboard-legend td { padding: 4px 6px; }
+        .dashboard-legend .num { font-variant-numeric: tabular-nums; text-align: right; }
+    </style>
+{% endblock %}
+
+{% block content %}
+    {% if not dashboard.as_of %}
+        {% component "unfold/components/card.html" with title="Portfolio" %}
+            <p class="leading-relaxed">
+                No daily values yet. Add wallet labels, assets and a snapshot, then run
+                <code>python manage.py fetch_prices</code>; the dashboard fills in once values are calculated.
+            </p>
+        {% endcomponent %}
+    {% else %}
+        <div class="flex flex-col gap-6">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center justify-between">
+                <div>
+                    <h1 class="font-semibold text-xl text-font-important-light dark:text-font-important-dark">Portfolio</h1>
+                    <p class="text-subtle">Values in PLN on {{ dashboard.as_of|date:"j M Y" }}</p>
+                </div>
+                {% include "unfold/components/navigation.html" with items=period_links %}
+            </div>
+
+            <div class="grid gap-6 md:grid-cols-3">
+                {% component "unfold/components/card.html" %}
+                    <p class="text-subtle">Total value</p>
+                    <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
+                        {{ dashboard.total_pln|floatformat:"2g" }} <span class="text-base">PLN</span>
+                    </p>
+                {% endcomponent %}
+
+                {% component "unfold/components/card.html" %}
+                    <p class="text-subtle">Change over {{ dashboard.period_label }}</p>
+                    {% with change=dashboard.period_change_pln percent=dashboard.period_change_percent %}
+                        <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
+                            {% if change is None %}–{% else %}{% if change > 0 %}+{% endif %}{{ change|floatformat:"2g" }} <span class="text-base">PLN</span>{% endif %}
+                        </p>
+                        <p class="text-subtle tabular-nums">
+                            {% if percent is not None %}{% if percent > 0 %}+{% endif %}{{ percent|floatformat:1 }}% since {{ dashboard.history.0.date|date:"j M Y" }}{% else %}&nbsp;{% endif %}
+                        </p>
+                    {% endwith %}
+                {% endcomponent %}
+
+                {% if dashboard.missing_count %}
+                    {% component "unfold/components/card.html" with href=missing_values_url %}
+                        <p class="text-subtle">Missing values</p>
+                        <p class="font-semibold text-3xl tabular-nums text-red-600">
+                            <span class="material-symbols-outlined align-middle">warning</span>
+                            {{ dashboard.missing_count }}
+                        </p>
+                        <p class="text-subtle">Holdings without a price or FX rate on this day count as zero.</p>
+                    {% endcomponent %}
+                {% else %}
+                    {% component "unfold/components/card.html" %}
+                        <p class="text-subtle">Holdings</p>
+                        <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
+                            {{ dashboard.holdings|length }}
+                        </p>
+                        <p class="text-subtle">All priced on this day.</p>
+                    {% endcomponent %}
+                {% endif %}
+            </div>
+
+            {% component "unfold/components/card.html" with title="Portfolio value" description="Total of all holdings per day, in PLN" %}
+                <div class="dashboard-chart dashboard-chart--history">
+                    <canvas class="chart" data-type="line" data-value="{{ history_chart }}" role="img" aria-label="Line chart of the portfolio value in PLN per day"></canvas>
+                </div>
+            {% endcomponent %}
+
+            <div class="grid gap-6 lg:grid-cols-3">
+                {% for breakdown, chart in breakdown_charts %}
+                    {% component "unfold/components/card.html" with title=breakdown.title %}
+                        <div class="dashboard-chart dashboard-chart--doughnut">
+                            <canvas class="chart" data-type="doughnut" data-value="{{ chart }}" role="img" aria-label="Doughnut chart: portfolio value {{ breakdown.title|lower }}"></canvas>
+                        </div>
+                        <table class="dashboard-legend mt-4 w-full">
+                            {% if breakdown.has_targets %}
+                                <thead class="text-subtle text-xs">
+                                    <tr><th></th><th></th><th class="num font-normal">PLN</th><th class="num font-normal">Share</th><th class="num font-normal">Target</th></tr>
+                                </thead>
+                            {% endif %}
+                            <tbody>
+                                {% for item in breakdown.slices %}
+                                    <tr>
+                                        <td style="width: 18px;"><span class="dashboard-swatch" style="background: {{ item.color }};"></span></td>
+                                        <td class="text-font-important-light dark:text-font-important-dark">{{ item.name }}</td>
+                                        <td class="num">{{ item.value_pln|floatformat:"0g" }}</td>
+                                        <td class="num">{{ item.share|floatformat:1 }}%</td>
+                                        {% if breakdown.has_targets %}
+                                            <td class="num text-subtle">{% if item.target_share is not None %}{{ item.target_share|floatformat:"-1" }}%{% else %}–{% endif %}</td>
+                                        {% endif %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    {% endcomponent %}
+                {% endfor %}
+            </div>
+
+            {% component "unfold/components/card.html" with title="Holdings" description="Every holding valued on this day, largest first" %}
+                <div class="overflow-x-auto -mx-6 -mb-6">
+                    <table class="dashboard-table w-full">
+                        <thead class="bg-base-50 dark:bg-white/[.02] text-font-important-light dark:text-font-important-dark">
+                            <tr>
+                                <th class="text-left font-semibold">Asset</th>
+                                <th class="text-left font-semibold">Wallet label</th>
+                                <th class="text-left font-semibold">Location</th>
+                                <th class="num font-semibold">Quantity</th>
+                                <th class="num font-semibold">Price</th>
+                                <th class="num font-semibold">Value (PLN)</th>
+                                <th class="num font-semibold">Share</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in dashboard.holdings %}
+                                <tr class="border-t border-base-200 dark:border-base-800">
+                                    <td>
+                                        <a href="{{ row.asset_url }}" class="font-medium text-primary-600 dark:text-primary-500">{{ row.asset }}</a>
+                                        <div class="text-xs text-subtle">{{ row.asset_type }}</div>
+                                    </td>
+                                    <td>
+                                        <span class="flex items-center gap-2">
+                                            <span class="dashboard-swatch" style="background: {{ row.wallet_label_color }};"></span>{{ row.wallet_label }}
+                                        </span>
+                                    </td>
+                                    <td>{{ row.location }}</td>
+                                    <td class="num">{{ row.quantity|floatformat:"-4g" }} <span class="text-subtle text-xs">{{ row.unit }}</span></td>
+                                    <td class="num">
+                                        {% if row.price is not None %}
+                                            {{ row.price|floatformat:"-4g" }} <span class="text-subtle text-xs">{{ row.price_currency }}</span>
+                                            {% if row.price_date != dashboard.as_of %}<div class="text-xs text-subtle">{{ row.price_date|date:"j M" }}</div>{% endif %}
+                                        {% else %}
+                                            <span class="text-red-600">no price</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="num font-medium text-font-important-light dark:text-font-important-dark">
+                                        {% if row.value_pln is not None %}{{ row.value_pln|floatformat:"2g" }}{% else %}–{% endif %}
+                                    </td>
+                                    <td class="num">{% if row.share is not None %}{{ row.share|floatformat:1 }}%{% else %}–{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endcomponent %}
+        </div>
+    {% endif %}
+{% endblock %}

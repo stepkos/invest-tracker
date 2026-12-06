@@ -104,9 +104,26 @@ They are rebuilt:
 
 A partial rebuild also covers any days missing since the last stored valuation.
 
+## Dashboard
+
+The admin home page (http://localhost:8000/admin/) is the portfolio dashboard. It shows the
+last day that has daily values:
+
+- total value in PLN, change over the chosen period (1M, 3M, 6M, YTD, 1Y, All) and how many
+  holdings have no value that day (linking to those rows);
+- a line chart of the portfolio value per day over the period;
+- doughnut charts with a value and share table by wallet label (in each label's own color, with
+  its target share when set), by asset type and by location;
+- a holdings table with quantity, price, value and share, largest first.
+
+Everything is read from `DailyValuation`, so the page costs a handful of queries however long
+the history is. Snapshot changes show up in the change figure as well, since deposits are not
+tracked yet. The data is built in `dashboard/services.py` and passed to
+`templates/admin/index.html` by Unfold's `DASHBOARD_CALLBACK` (`dashboard.views.dashboard_callback`).
+
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`, `valuation`) sit at the repository root next to
+Apps (`core`, `portfolio`, `pricing`, `valuation`, `dashboard`) sit at the repository root next to
 `config`. Inside an app, each kind of code has its own module:
 
 | Module | Holds |

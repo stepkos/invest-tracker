@@ -43,3 +43,20 @@ def test_str() -> None:
     row = DailyValuationFactory.create(date=DAY, value_pln=Decimal("12.30"))
 
     assert str(row).endswith("2026-12-04: 12.30 PLN")
+
+
+def test_on_and_totals_by_group_largest_first_with_missing_values_as_zero() -> None:
+    first, second, third = (HoldingFactory.create() for _ in range(3))
+    DailyValuationFactory.create(date=DAY, holding=first, value_pln=Decimal("10.00"))
+    DailyValuationFactory.create(date=DAY, holding=second, value_pln=Decimal("30.00"))
+    DailyValuationFactory.create(date=DAY, holding=third, value_pln=None)
+    DailyValuationFactory.create(date=DAY - dt.timedelta(days=1), holding=first)
+
+    day = DailyValuation.objects.on(DAY)
+
+    assert day.count() == 3
+    assert list(day.totals_by("holding").items()) == [
+        (second.pk, Decimal("30.00")),
+        (first.pk, Decimal("10.00")),
+        (third.pk, Decimal(0)),
+    ]
