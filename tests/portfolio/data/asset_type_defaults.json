@@ -1,0 +1,57 @@
+[
+  {
+    "id": "stock",
+    "input": {"asset_type": "stock", "source_symbol": "NVDA", "quote_currency": "USD"},
+    "expected": {"price_source": "yahoo", "unit": "share", "quote_currency": "USD", "source_symbol": "NVDA", "price_unit": ""}
+  },
+  {
+    "id": "etf",
+    "input": {"asset_type": "etf", "source_symbol": "IWDA.L", "quote_currency": "USD"},
+    "expected": {"price_source": "yahoo", "unit": "share", "quote_currency": "USD", "source_symbol": "IWDA.L", "price_unit": ""}
+  },
+  {
+    "id": "crypto-priced-in-pln",
+    "input": {"asset_type": "crypto", "source_symbol": "bitcoin"},
+    "expected": {"price_source": "coingecko", "unit": "coin", "quote_currency": "PLN", "source_symbol": "bitcoin", "price_unit": ""}
+  },
+  {
+    "id": "gold-per-gram-from-nbp",
+    "input": {"asset_type": "gold"},
+    "expected": {"price_source": "nbp_gold", "unit": "gram", "quote_currency": "PLN", "source_symbol": "", "price_unit": "gram"}
+  },
+  {
+    "id": "gold-coin-keeps-piece-unit",
+    "input": {"asset_type": "gold", "unit": "piece", "fine_weight": "1", "fine_weight_unit": "troy_oz", "premium_percent": "4.5"},
+    "expected": {"price_source": "nbp_gold", "unit": "piece", "quote_currency": "PLN", "source_symbol": "", "price_unit": "gram"}
+  },
+  {
+    "id": "silver-per-oz-from-yahoo",
+    "input": {"asset_type": "silver"},
+    "expected": {"price_source": "yahoo", "unit": "troy_oz", "quote_currency": "USD", "source_symbol": "SI=F", "price_unit": "troy_oz"}
+  },
+  {
+    "id": "cash-symbol-from-currency",
+    "input": {"asset_type": "currency", "quote_currency": "EUR"},
+    "expected": {"price_source": "nbp_fx", "unit": "currency_unit", "quote_currency": "EUR", "source_symbol": "EUR", "price_unit": ""}
+  },
+  {
+    "id": "cash-currency-from-symbol",
+    "input": {"asset_type": "currency", "source_symbol": "GBP"},
+    "expected": {"price_source": "nbp_fx", "unit": "currency_unit", "quote_currency": "GBP", "source_symbol": "GBP", "price_unit": ""}
+  },
+  {
+    "id": "bond",
+    "input": {"asset_type": "bond"},
+    "expected": {"price_source": "bond_formula", "unit": "bond", "quote_currency": "PLN", "source_symbol": "", "price_unit": ""}
+  },
+  {
+    "id": "explicit-values-win",
+    "input": {"asset_type": "crypto", "price_source": "manual", "quote_currency": "USD", "unit": "share"},
+    "expected": {"price_source": "manual", "unit": "share", "quote_currency": "USD", "source_symbol": "", "price_unit": ""}
+  },
+  {
+    "id": "symbol-whitespace-trimmed",
+    "input": {"asset_type": "stock", "source_symbol": "  TTWO ", "quote_currency": "USD"},
+    "expected": {"price_source": "yahoo", "unit": "share", "quote_currency": "USD", "source_symbol": "TTWO", "price_unit": ""}
+  }
+]

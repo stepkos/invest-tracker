@@ -1,5 +1,18 @@
+"""Fixtures shared by every test package."""
+
+import os
+
 import pytest
+from django.contrib.auth.models import User
+from django.test import Client
+from hypothesis import settings as hypothesis_settings
 from pytest_django.fixtures import Settings
+
+# Property tests: no per-example deadline (the first example also warms up Django) and more
+# examples in CI. Select with HYPOTHESIS_PROFILE=ci.
+hypothesis_settings.register_profile("default", deadline=None)
+hypothesis_settings.register_profile("ci", deadline=None, max_examples=500)
+hypothesis_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
 
 @pytest.fixture(autouse=True)
@@ -12,3 +25,15 @@ def test_settings(settings: Settings) -> None:
     }
     # The test client talks plain HTTP.
     settings.SECURE_SSL_REDIRECT = False
+
+
+@pytest.fixture
+def superuser(db: None) -> User:
+    return User.objects.create_superuser("admin", "admin@example.com", "pass")
+
+
+@pytest.fixture
+def admin_client(client: Client, superuser: User) -> Client:
+    """Test client logged in as a superuser."""
+    client.force_login(superuser)
+    return client
