@@ -2,7 +2,8 @@
 
 Run daily (Coolify scheduled task). Without dates it fills the gap since the last stored
 day of each series and backfills new assets; with --from it refetches every series from
-that day. Exits with an error when any source or symbol failed, after saving the rest.
+that day. Then rebuilds daily valuations from the earliest fetched day. Exits with an
+error when any source or symbol failed, after saving the rest.
 """
 
 from typing import Any
@@ -10,11 +11,14 @@ from typing import Any
 from django.core.management.base import CommandError, CommandParser
 
 from core.commands import CommandMessagesMixin
+from core.utils import get_local_date
 from portfolio.constants import PriceSource
 from pricing.constants import FETCHED_SOURCES
 from pricing.schemas import SourceReport
 from pricing.services.fetch_prices import fetch_prices
 from pricing.utils import parse_date
+from valuation.services.rebuild import rebuild_valuations
+from valuation.utils import report_lines
 
 
 class Command(CommandMessagesMixin):
@@ -52,8 +56,19 @@ class Command(CommandMessagesMixin):
             for symbol, message in sorted(report.errors.items()):
                 self.error(f"  {symbol}: {message}")
             failed += len(report.errors)
+        self._rebuild_valuations(reports)
         if failed:
             raise CommandError(f"{failed} price series failed; the rest were saved.")
+
+    def _rebuild_valuations(self, reports: list[SourceReport]) -> None:
+        """Revalue from the earliest fetched day; today is always revalued."""
+        starts = [report.start for report in reports if report.start is not None]
+        summary_line, warnings = report_lines(
+            rebuild_valuations(min(starts, default=get_local_date()))
+        )
+        self.info(summary_line)
+        for warning in warnings:
+            self.warning(warning)
 
 
 def summary(report: SourceReport) -> str:
