@@ -47,6 +47,33 @@ Yahoo `SI=F` per troy oz, cash -> NBP rate). Gold and silver can be a plain weig
 A new snapshot in the admin is pre-filled with every non-zero line of the latest one, so you
 only change what moved.
 
+## Prices
+
+`python manage.py fetch_prices` fetches FX rates and prices and stores them as `FxRate` and
+`PricePoint` rows. Run it once a day (a Coolify scheduled task, e.g. 22:30 Europe/Warsaw).
+
+| Asset | Source | Notes |
+| --- | --- | --- |
+| EUR, USD, GBP rates | NBP table A | Mid rate in PLN |
+| Gold | NBP gold price | PLN per gram |
+| Stocks, ETFs, silver (`SI=F`) | Yahoo Finance via yfinance | Currency taken from Yahoo; pence (GBp) stored as GBP |
+| Crypto | CoinGecko | PLN; the free API serves only the last 365 days |
+
+Without options each series is fetched from its last stored day to today, so a missed run
+heals itself. A new asset (or currency) is backfilled from the first snapshot date, or a year
+back when there is no snapshot. Rows entered by hand with source "manual" are never
+overwritten. One failing source or symbol does not stop the others; the command prints what
+failed and exits with an error.
+
+```sh
+uv run python manage.py fetch_prices                          # fill gaps up to today
+uv run python manage.py fetch_prices --from 2026-01-01        # refetch everything since then
+uv run python manage.py fetch_prices --source yahoo --to 2026-06-30
+```
+
+Tests never call the APIs: `tests/pricing/data/` holds recorded responses replayed with respx,
+and yfinance is replaced at the `Ticker` boundary.
+
 ## Checks
 
 ```sh
@@ -75,4 +102,5 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `CSRF_TRUSTED_ORIGINS` | empty | e.g. `https://invest.example.com` |
 | `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
 | `SECURE_HSTS_SECONDS` | `0` | |
+| `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
 | `LOG_LEVEL` | `INFO` | |

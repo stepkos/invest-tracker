@@ -98,7 +98,13 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": app_settings.log_level},
+    # httpx logs every request at INFO; fetch_prices prints its own summary.
+    "loggers": {"httpx": {"level": "WARNING"}},
 }
+
+COINGECKO_API_KEY = (
+    app_settings.coingecko_api_key.get_secret_value() if app_settings.coingecko_api_key else ""
+)
 
 UNFOLD = {
     "SITE_TITLE": "Invest Tracker",
