@@ -11,6 +11,7 @@ from unfold.decorators import display
 
 from portfolio.models import Asset, Holding, Location, Snapshot, SnapshotLine, WalletLabel
 from portfolio.services import latest_snapshot, prefill_lines
+from valuation.mixins import RebuildValuationsMixin
 
 
 @admin.register(WalletLabel)
@@ -34,7 +35,19 @@ class HoldingInline(TabularInline):
 
 
 @admin.register(Asset)
-class AssetAdmin(ModelAdmin):
+class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
+    # Fields that change how a quantity or price turns into PLN.
+    valuation_fields = frozenset(
+        {
+            "asset_type",
+            "quote_currency",
+            "unit",
+            "price_unit",
+            "fine_weight",
+            "fine_weight_unit",
+            "premium_percent",
+        }
+    )
     list_display = (
         "name",
         "asset_type",
@@ -90,7 +103,8 @@ class SnapshotLineInline(TabularInline):
 
 
 @admin.register(Snapshot)
-class SnapshotAdmin(ModelAdmin):
+class SnapshotAdmin(RebuildValuationsMixin, ModelAdmin):
+    valuation_date_field = "taken_on"
     list_display = ("taken_on", "line_count", "note")
     date_hierarchy = "taken_on"
     inlines = (SnapshotLineInline,)

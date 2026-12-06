@@ -38,6 +38,8 @@ uv run python manage.py runserver
   from), `Holding` (asset + label + location) and `Snapshot` / `SnapshotLine` (quantity of each
   holding on a date; a missing holding counts as zero).
 - `pricing`: `PricePoint` (daily close per asset) and `FxRate` (daily PLN rate per currency).
+- `valuation`: `DailyValuation` (quantity, price, FX rate and value in PLN of every held
+  holding on every day). Derived data, rebuilt automatically and read-only in the admin.
 
 Adding an asset needs only a name, a type and usually a symbol: blank price source, unit and
 currency are filled from the type (crypto -> CoinGecko in PLN, gold -> NBP per gram, silver ->
@@ -74,10 +76,38 @@ uv run python manage.py fetch_prices --source yahoo --to 2026-06-30
 Tests never call the APIs: `tests/pricing/data/` holds recorded responses replayed with respx,
 and yfinance is replaced at the `Ticker` boundary.
 
+## Valuation
+
+The value of a holding on a day is
+
+```
+quantity (from the latest snapshot on or before the day, in the price unit: oz <-> g)
+  x price (last close on or before the day)
+  x (1 + premium %)   coins and bars only
+  x FX rate to PLN    (last NBP rate on or before the day; 1 for PLN)
+```
+
+rounded to grosze. Cash is priced at 1 in its own currency. Weekends and holidays reuse the
+last close and rate; `price_date` shows which day a price came from. A holding missing from
+a snapshot (or at zero) has no row from that snapshot on. When a price or rate is not
+available yet, the row is kept with an empty value and the rebuild reports the gap. Bonds
+have no formula yet (milestone 6), so until then they need a manual price.
+
+Values are stored per holding and day in `DailyValuation`, so the history chart is one query.
+They are rebuilt:
+
+- after `fetch_prices`, from the earliest day it fetched (today is always revalued);
+- after saving or deleting a snapshot, price or FX rate in the admin, from its date;
+- after changing how an asset is valued (unit, currency, fine weight, premium) in the admin;
+- by hand with `python manage.py rebuild_valuations [--from DATE] [--to DATE]`, e.g. after
+  editing data outside the admin. Without options everything is rebuilt.
+
+A partial rebuild also covers any days missing since the last stored valuation.
+
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`) sit at the repository root next to `config`. Inside an
-app, each kind of code has its own module:
+Apps (`core`, `portfolio`, `pricing`, `valuation`) sit at the repository root next to
+`config`. Inside an app, each kind of code has its own module:
 
 | Module | Holds |
 | --- | --- |

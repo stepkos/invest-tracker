@@ -1,10 +1,10 @@
 """Queries over daily price series: one series per asset (PricePoint) or currency (FxRate)."""
 
 import datetime as dt
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from django.db import models
-from django.db.models import Max, Min
+from django.db.models import Max, Min, Q
 
 from portfolio.constants import PriceSource
 from pricing.schemas import DateRange
@@ -27,6 +27,19 @@ class DailySeriesQuerySet[M: models.Model](models.QuerySet[M]):
         """(series, date) of rows entered by hand from `since` on; fetches never overwrite them."""
         manual = self.filter(source=PriceSource.MANUAL, date__gte=since)
         return set(manual.values_list(self.series_field, "date"))
+
+    def window(self, start: dt.date, end: dt.date) -> Self:
+        """Rows from `start` to `end` plus the last row of each series before `start`.
+
+        That earlier row is what a forward-filled value on `start` falls back to.
+        """
+        before = (
+            self.filter(date__lt=start)
+            .order_by(self.series_field, "-date")
+            .distinct(self.series_field)
+            .values("pk")
+        )
+        return self.filter(Q(date__range=(start, end)) | Q(pk__in=before))
 
 
 class PricePointQuerySet(DailySeriesQuerySet["PricePoint"]):
