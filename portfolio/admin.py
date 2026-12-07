@@ -9,6 +9,9 @@ from django.http import HttpRequest, HttpResponse
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import display
 
+from bonds.admin import BondSeriesInline
+from bonds.models import BondSeries
+from portfolio.constants import AssetType
 from portfolio.models import Asset, Holding, Location, Snapshot, SnapshotLine, WalletLabel
 from portfolio.services import latest_snapshot, prefill_lines
 from valuation.mixins import RebuildValuationsMixin
@@ -40,6 +43,7 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
     valuation_fields = frozenset(
         {
             "asset_type",
+            "price_source",
             "quote_currency",
             "unit",
             "price_unit",
@@ -48,6 +52,7 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
             "premium_percent",
         }
     )
+    valuation_inline_models = frozenset({BondSeries})
     list_display = (
         "name",
         "asset_type",
@@ -59,7 +64,7 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
     )
     list_filter = ("asset_type", "price_source", "is_active")
     search_fields = ("name", "source_symbol")
-    inlines = (HoldingInline,)
+    inlines = (BondSeriesInline, HoldingInline)
     fieldsets = (
         (None, {"fields": ("name", "asset_type", "is_active")}),
         (
@@ -80,6 +85,13 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
         ),
         (None, {"fields": ("note",)}),
     )
+
+    def get_inlines(self, request: HttpRequest, obj: Asset | None) -> list[type[InlineModelAdmin]]:
+        """Bond terms only on bond assets (and on the add form, before the type is saved)."""
+        inlines = list(super().get_inlines(request, obj))
+        if obj is not None and obj.asset_type != AssetType.BOND:
+            inlines.remove(BondSeriesInline)
+        return inlines
 
 
 @admin.register(Holding)

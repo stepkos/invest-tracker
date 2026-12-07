@@ -186,6 +186,7 @@ def test_position_uses_the_last_close_and_rate_on_a_weekend() -> None:
         "price_date": FRIDAY,
         "fx_rate": Decimal("3.6512"),
         "value_pln": Decimal("1998.05"),
+        "redemption_cost_pln": None,
         "missing": "",
     }
 

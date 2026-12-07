@@ -209,6 +209,7 @@ def test_add_asset_with_first_holding_uses_type_defaults(admin_client: Client) -
         "fine_weight_unit": "",
         "premium_percent": "0",
         "note": "",
+        **management_form("bond_series", total=0),
         **management_form("holdings", total=1),
         "holdings-0-wallet_label": str(label.pk),
         "holdings-0-location": str(location.pk),
@@ -229,6 +230,7 @@ def test_add_asset_shows_validation_errors(admin_client: Client) -> None:
         "name": "Nvidia",
         "asset_type": "stock",
         "premium_percent": "0",
+        **management_form("bond_series", total=0),
         **management_form("holdings", total=0),
         "_save": "Save",
     }

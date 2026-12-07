@@ -14,14 +14,21 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Min
 
+from bonds.models import BondSeries, InflationReading
+from bonds.querysets import InflationIndex
 from core.utils import get_local_date
-from portfolio.constants import AssetType
+from portfolio.constants import AssetType, PriceSource
 from portfolio.models import Holding, Snapshot, SnapshotLine
 from pricing.models import FxRate, PricePoint
 from valuation.constants import BULK_BATCH_SIZE
 from valuation.models import DailyValuation
 from valuation.schemas import MissingValue, Position, RebuildReport
-from valuation.services.engine import DailySeries, PriceQuote, value_position
+from valuation.services.engine import (
+    DailySeries,
+    PriceQuote,
+    value_bond_position,
+    value_position,
+)
 from valuation.utils import days_between
 
 type Quantities = dict[uuid.UUID, Decimal]
@@ -66,11 +73,12 @@ def snapshot_quantities(
 def price_series(
     holdings: dict[uuid.UUID, Holding], start: dt.date, end: dt.date
 ) -> dict[uuid.UUID, DailySeries[PriceQuote]]:
-    """Forward-fillable closes per asset id for the assets that need a price."""
+    """Forward-fillable closes per asset id for the assets that need a stored price."""
     asset_ids = {
         holding.asset_id
         for holding in holdings.values()
         if holding.asset.asset_type != AssetType.CURRENCY
+        and holding.asset.price_source != PriceSource.BOND_FORMULA
     }
     points: dict[uuid.UUID, dict[dt.date, PriceQuote]] = defaultdict(dict)
     rows = PricePoint.objects.filter(asset_id__in=asset_ids).window(start, end)
@@ -88,6 +96,37 @@ def fx_series(start: dt.date, end: dt.date) -> dict[str, DailySeries[Decimal]]:
     return {currency: DailySeries(series) for currency, series in rates.items()}
 
 
+def bond_terms(
+    holdings: dict[uuid.UUID, Holding],
+) -> tuple[dict[uuid.UUID, BondSeries], InflationIndex]:
+    """Bond terms per asset id of the formula-priced bonds, and the CPI readings they use."""
+    asset_ids = {
+        holding.asset_id
+        for holding in holdings.values()
+        if holding.asset.price_source == PriceSource.BOND_FORMULA
+    }
+    if not asset_ids:
+        return {}, {}
+    series = {row.asset_id: row for row in BondSeries.objects.filter(asset_id__in=asset_ids)}
+    return series, InflationReading.objects.as_index()
+
+
+def value_holding(
+    holding: Holding,
+    day: dt.date,
+    quantity: Decimal,
+    prices: dict[uuid.UUID, DailySeries[PriceQuote]],
+    fx_rates: dict[str, DailySeries[Decimal]],
+    bonds: tuple[dict[uuid.UUID, BondSeries], InflationIndex],
+) -> Position:
+    """Value one holding on one day with the formula its asset uses."""
+    asset = holding.asset
+    if asset.price_source == PriceSource.BOND_FORMULA:
+        series, inflation = bonds
+        return value_bond_position(series.get(asset.pk), holding.pk, day, quantity, inflation)
+    return value_position(asset, holding.pk, day, quantity, prices.get(asset.pk), fx_rates)
+
+
 def compute_positions(start: dt.date, end: dt.date) -> tuple[list[Position], list[MissingValue]]:
     """Value every held holding on every day from `start` to `end`."""
     by_date, holdings = snapshot_quantities(start, end)
@@ -95,6 +134,7 @@ def compute_positions(start: dt.date, end: dt.date) -> tuple[list[Position], lis
         return [], []
     prices = price_series(holdings, start, end)
     fx_rates = fx_series(start, end)
+    bonds = bond_terms(holdings)
     positions: list[Position] = []
     missing: dict[tuple[str, str], MissingValue] = {}
     current = by_date[min(by_date)]
@@ -102,9 +142,7 @@ def compute_positions(start: dt.date, end: dt.date) -> tuple[list[Position], lis
         current = by_date.get(day, current)
         for holding_id, quantity in current.items():
             asset = holdings[holding_id].asset
-            position = value_position(
-                asset, holding_id, day, quantity, prices.get(asset.pk), fx_rates
-            )
+            position = value_holding(holdings[holding_id], day, quantity, prices, fx_rates, bonds)
             positions.append(position)
             if position.missing:
                 key = (asset.name, position.missing)

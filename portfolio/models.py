@@ -27,6 +27,7 @@ from portfolio.constants import (
     Unit,
 )
 from portfolio.querysets import AssetQuerySet
+from pricing.constants import BASE_CURRENCY
 
 currency_code_validator = RegexValidator(
     r"^[A-Z]{3}$", "Use an upper-case ISO 4217 code, e.g. PLN, USD, GBP."
@@ -191,6 +192,12 @@ class Asset(BaseModel):
             errors["quote_currency"] = "Enter the quote currency."
         if not self.unit:
             errors["unit"] = "Choose a unit."
+
+        if self.price_source == PriceSource.BOND_FORMULA:
+            if self.asset_type != AssetType.BOND:
+                errors["price_source"] = "The bond formula only values treasury bonds."
+            if self.quote_currency != BASE_CURRENCY:
+                errors["quote_currency"] = "The bond formula values bonds in PLN."
 
         if self.asset_type == AssetType.CURRENCY and self.source_symbol != self.quote_currency:
             errors["source_symbol"] = "For cash the symbol must equal the currency code."

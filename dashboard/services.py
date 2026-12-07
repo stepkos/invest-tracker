@@ -42,6 +42,7 @@ def build_dashboard(period: HistoryPeriod) -> Dashboard:
         ],
         holdings=holding_rows(day, total),
         missing_count=day.without_value().count(),
+        redemption_cost_pln=day.redemption_cost(),
     )
 
 
@@ -152,6 +153,7 @@ def holding_rows(day: DailyValuationQuerySet, total: Decimal) -> list[HoldingRow
             price_currency=row.price_currency,
             price_date=row.price_date,
             value_pln=row.value_pln,
+            redemption_cost_pln=row.redemption_cost_pln,
             share=None if row.value_pln is None else share_percent(row.value_pln, total),
         )
         for row in rows

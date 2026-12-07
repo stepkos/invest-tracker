@@ -31,8 +31,18 @@ def test_dashboard(admin_client: Client, valued_holdings: dict[str, Holding]) ->
     assert 'data-type="line"' in content
     assert "MSCI World" in content
     assert "no price" in content
+    assert "early-redemption" not in content
     assert missing_values_url(LAST_DAY).replace("&", "&amp;") in content
     assert response.context["dashboard"].period == "1m"
+
+
+def test_dashboard_with_bonds(admin_client: Client, bond_holding: Holding) -> None:
+    response = admin_client.get(INDEX)
+
+    content = response.content.decode()
+    assert "Bonds: early-redemption cost" in content
+    assert "5,035.10 PLN in total" in content
+    assert "\N{MINUS SIGN}30.00 if redeemed" in content
 
 
 def test_unknown_period_falls_back_to_one_year(

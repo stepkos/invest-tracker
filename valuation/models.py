@@ -19,7 +19,8 @@ class DailyValuation(BaseModel):
     `price` is per the asset's price unit (gram, troy ounce, share, ...) in `price_currency`;
     `price_date` is the day it was quoted, earlier than `date` on weekends and holidays.
     Without a price or FX rate on or before `date`, `value_pln` and the unknown price fields
-    stay empty.
+    stay empty. Bonds valued by the formula also store `redemption_cost_pln`; `value_pln`
+    stays gross.
     """
 
     date = models.DateField()
@@ -39,6 +40,14 @@ class DailyValuation(BaseModel):
     )
     value_pln = models.DecimalField(
         max_digits=20, decimal_places=2, null=True, blank=True, verbose_name="Value (PLN)"
+    )
+    redemption_cost_pln = models.DecimalField(
+        max_digits=20,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Early-redemption cost (PLN)",
+        help_text="Bonds only: fee for redeeming them that day; not taken off the value.",
     )
 
     objects = queryset_manager(DailyValuationQuerySet)
