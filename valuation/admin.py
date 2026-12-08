@@ -20,6 +20,7 @@ class DailyValuationAdmin(ModelAdmin):
         "price_date",
         "fx_rate",
         "value_pln",
+        "redemption_cost_pln",
     )
     list_filter = (
         "holding__wallet_label",

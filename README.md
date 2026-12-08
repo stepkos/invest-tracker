@@ -38,6 +38,8 @@ uv run python manage.py runserver
   from), `Holding` (asset + label + location) and `Snapshot` / `SnapshotLine` (quantity of each
   holding on a date; a missing holding counts as zero).
 - `pricing`: `PricePoint` (daily close per asset) and `FxRate` (daily PLN rate per currency).
+- `bonds`: `BondSeries` (terms of a treasury bond asset: type, series, purchase day, rates,
+  early-redemption fee) and `InflationReading` (CPI y/y per month, for EDO).
 - `valuation`: `DailyValuation` (quantity, price, FX rate and value in PLN of every held
   holding on every day). Derived data, rebuilt automatically and read-only in the admin.
 
@@ -90,8 +92,8 @@ quantity (from the latest snapshot on or before the day, in the price unit: oz <
 rounded to grosze. Cash is priced at 1 in its own currency. Weekends and holidays reuse the
 last close and rate; `price_date` shows which day a price came from. A holding missing from
 a snapshot (or at zero) has no row from that snapshot on. When a price or rate is not
-available yet, the row is kept with an empty value and the rebuild reports the gap. Bonds
-have no formula yet (milestone 6), so until then they need a manual price.
+available yet, the row is kept with an empty value and the rebuild reports the gap. Treasury
+bonds are priced by a formula (below) instead of a fetched price.
 
 Values are stored per holding and day in `DailyValuation`, so the history chart is one query.
 They are rebuilt:
@@ -104,6 +106,35 @@ They are rebuilt:
 
 A partial rebuild also covers any days missing since the last stored valuation.
 
+## Treasury bonds (EDO, TOS)
+
+A bond asset (type "Treasury bond") is priced per bond by `bonds/services/formula.py`; its
+quantity in snapshots is the number of bonds. Add the asset in the admin and fill in the bond
+terms on the same page: type, series (e.g. `EDO1236`), purchase day, first-year rate, margin
+(EDO only) and the early-redemption fee per bond (blank = current fee: EDO 3.00, TOS 1.00 PLN;
+older series had 2.00 and 0.70). Interest runs in yearly periods from the purchase day, so
+bonds of one series bought on different days are separate assets.
+
+```
+value of one bond = capitalized value x (1 + rate x days into the period / days in the period)
+```
+
+rounded to grosze; at each anniversary the interest is added to the capitalized value
+(starting at 100 PLN). TOS keeps its first-year rate for 3 years. EDO uses
+`max(0, CPI y/y) + margin` from the second year, with the CPI of the month two months before
+the period's first month (a period starting in December reads October). After maturity the
+value stays at the redemption value.
+
+CPI readings are entered by hand under Treasury bonds > Inflation readings (GUS publishes
+e.g. 102.8; enter 2.8). Only months that start an EDO period matter; until the reading is
+there, the bond has no value from that period on and `fetch_prices` and `rebuild_valuations`
+print which month is missing. Saving a reading revalues everything.
+
+Values stay gross. The cost of redeeming early (the fee per bond, never more than the interest
+earned so far, nothing from maturity on) is stored next to each bond's daily value as
+`redemption_cost_pln` and shown separately on the dashboard. A bond can still use the "manual"
+price source with prices entered by hand.
+
 ## Dashboard
 
 The admin home page (http://localhost:8000/admin/) is the portfolio dashboard. It shows the
@@ -114,7 +145,9 @@ last day that has daily values:
 - a line chart of the portfolio value per day over the period;
 - doughnut charts with a value and share table by wallet label (in each label's own color, with
   its target share when set), by asset type and by location;
-- a holdings table with quantity, price, value and share, largest first.
+- a holdings table with quantity, price, value and share, largest first;
+- with bonds: the cost of redeeming them all early that day and the total left after it, and
+  the cost per bond holding under its value.
 
 Everything is read from `DailyValuation`, so the page costs a handful of queries however long
 the history is. Snapshot changes show up in the change figure as well, since deposits are not
@@ -123,7 +156,7 @@ tracked yet. The data is built in `dashboard/services.py` and passed to
 
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`, `valuation`, `dashboard`) sit at the repository root next to
+Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at the repository root next to
 `config`. Inside an app, each kind of code has its own module:
 
 | Module | Holds |

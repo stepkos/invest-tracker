@@ -61,6 +61,7 @@ class HoldingRow(BaseModel):
     price_currency: str
     price_date: dt.date | None
     value_pln: Decimal | None
+    redemption_cost_pln: Decimal | None = None
     share: Decimal | None
 
 
@@ -74,6 +75,14 @@ class Dashboard(BaseModel):
     breakdowns: list[Breakdown] = Field(default_factory=list)
     holdings: list[HoldingRow] = Field(default_factory=list)
     missing_count: int = 0
+    # Cost of redeeming every formula-valued bond early that day; None without such bonds.
+    redemption_cost_pln: Decimal | None = None
+
+    @property
+    def total_after_redemption_pln(self) -> Decimal | None:
+        """Total value if every bond were redeemed early that day."""
+        cost = self.redemption_cost_pln
+        return None if cost is None else self.total_pln - cost
 
     @property
     def period_label(self) -> str:

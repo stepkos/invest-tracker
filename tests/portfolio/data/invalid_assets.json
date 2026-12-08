@@ -58,5 +58,15 @@
     "id": "negative-fine-weight",
     "input": {"asset_type": "gold", "unit": "piece", "fine_weight": "-1", "fine_weight_unit": "gram"},
     "errors": ["fine_weight"]
+  },
+  {
+    "id": "bond-formula-for-a-stock",
+    "input": {"asset_type": "stock", "source_symbol": "NVDA", "quote_currency": "USD", "price_source": "bond_formula"},
+    "errors": ["price_source", "quote_currency"]
+  },
+  {
+    "id": "bond-formula-in-euro",
+    "input": {"asset_type": "bond", "quote_currency": "EUR"},
+    "errors": ["quote_currency"]
   }
 ]

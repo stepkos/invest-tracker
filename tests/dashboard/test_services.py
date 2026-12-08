@@ -40,6 +40,27 @@ def test_totals_change_and_missing_values(valued_holdings: dict[str, Holding]) -
     assert dashboard.period_change_percent == Decimal(100) / 3
 
 
+def test_no_redemption_cost_without_bonds(valued_holdings: dict[str, Holding]) -> None:
+    dashboard = build_dashboard(HistoryPeriod.MONTH)
+
+    assert dashboard.redemption_cost_pln is None
+    assert dashboard.total_after_redemption_pln is None
+
+
+def test_bond_redemption_cost_is_shown_aside(bond_holding: Holding) -> None:
+    dashboard = build_dashboard(HistoryPeriod.MONTH)
+
+    assert dashboard.total_pln == Decimal("5065.10")
+    assert dashboard.redemption_cost_pln == Decimal("30.00")
+    assert dashboard.total_after_redemption_pln == Decimal("5035.10")
+    row = next(row for row in dashboard.holdings if row.asset == "EDO1235")
+    assert (row.value_pln, row.redemption_cost_pln, row.unit) == (
+        Decimal("1065.10"),
+        Decimal("30.00"),
+        "bonds",
+    )
+
+
 def test_all_history_starts_at_the_first_value(valued_holdings: dict[str, Holding]) -> None:
     dashboard = build_dashboard(HistoryPeriod.ALL)
 

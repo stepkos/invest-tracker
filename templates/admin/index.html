@@ -61,7 +61,7 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                 {% include "unfold/components/navigation.html" with items=period_links %}
             </div>
 
-            <div class="grid gap-6 md:grid-cols-3">
+            <div class="grid gap-6 {% if dashboard.redemption_cost_pln is None %}md:grid-cols-3{% else %}md:grid-cols-2 xl:grid-cols-4{% endif %}">
                 {% component "unfold/components/card.html" %}
                     <p class="text-subtle">Total value</p>
                     <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
@@ -81,6 +81,16 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                     {% endwith %}
                 {% endcomponent %}
 
+                {% if dashboard.redemption_cost_pln is not None %}
+                    {% component "unfold/components/card.html" %}
+                        <p class="text-subtle">Bonds: early-redemption cost</p>
+                        <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
+                            {{ dashboard.redemption_cost_pln|floatformat:"2g" }} <span class="text-base">PLN</span>
+                        </p>
+                        <p class="text-subtle tabular-nums">Redeeming all bonds today leaves {{ dashboard.total_after_redemption_pln|floatformat:"2g" }} PLN in total.</p>
+                    {% endcomponent %}
+                {% endif %}
+
                 {% if dashboard.missing_count %}
                     {% component "unfold/components/card.html" with href=missing_values_url %}
                         <p class="text-subtle">Missing values</p>
@@ -88,7 +98,7 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                             <span class="material-symbols-outlined align-middle">warning</span>
                             {{ dashboard.missing_count }}
                         </p>
-                        <p class="text-subtle">Holdings without a price or FX rate on this day count as zero.</p>
+                        <p class="text-subtle">Holdings without a price, FX rate or CPI reading on this day count as zero.</p>
                     {% endcomponent %}
                 {% else %}
                     {% component "unfold/components/card.html" %}
@@ -175,6 +185,7 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                                     </td>
                                     <td class="num font-medium text-font-important-light dark:text-font-important-dark">
                                         {% if row.value_pln is not None %}{{ row.value_pln|floatformat:"2g" }}{% else %}–{% endif %}
+                                        {% if row.redemption_cost_pln %}<div class="text-xs text-subtle font-normal" title="Fee for redeeming these bonds today; not taken off the value">−{{ row.redemption_cost_pln|floatformat:"2g" }} if redeemed</div>{% endif %}
                                     </td>
                                     <td class="num">{% if row.share is not None %}{{ row.share|floatformat:1 }}%{% else %}–{% endif %}</td>
                                 </tr>

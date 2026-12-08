@@ -19,10 +19,13 @@ class RebuildValuationsMixin(ModelAdmin):
     `valuation_date_field` names the model's date (rebuild from the earliest affected day);
     None rebuilds everything. `valuation_fields` limits rebuilds on change to edits of these
     form fields; None rebuilds on every save, including inline-only edits.
+    `valuation_inline_models` also rebuilds when an inline of one of these models changed
+    (e.g. the bond terms on an asset).
     """
 
     valuation_date_field: ClassVar[str | None] = None
     valuation_fields: ClassVar[frozenset[str] | None] = None
+    valuation_inline_models: ClassVar[frozenset[type[Model]]] = frozenset()
 
     def _affected_dates(self, objs: Iterable[Model]) -> list[dt.date]:
         if self.valuation_date_field is None:
@@ -42,7 +45,8 @@ class RebuildValuationsMixin(ModelAdmin):
     ) -> None:
         super().save_related(request, form, formsets, change)
         if self.valuation_fields is not None and not (
-            change and self.valuation_fields & set(form.changed_data)
+            (change and self.valuation_fields & set(form.changed_data))
+            or self._valuation_inline_changed(formsets)
         ):
             return
         dates = self._affected_dates([form.instance])
@@ -52,6 +56,12 @@ class RebuildValuationsMixin(ModelAdmin):
             if isinstance(old, dt.date):
                 dates.append(old)
         self._rebuild(request, dates)
+
+    def _valuation_inline_changed(self, formsets: Any) -> bool:
+        return any(
+            formset.model in self.valuation_inline_models and formset.has_changed()
+            for formset in formsets
+        )
 
     def delete_model(self, request: HttpRequest, obj: Any) -> None:
         dates = self._affected_dates([obj])

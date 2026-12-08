@@ -61,3 +61,24 @@ def valued_holdings(db: None) -> dict[str, Holding]:
                 value_pln=None if value is None else Decimal(value),
             )
     return holdings
+
+
+@pytest.fixture
+def bond_holding(valued_holdings: dict[str, Holding]) -> Holding:
+    """10 EDO bonds worth 1065.10 PLN on the last day, 30 PLN to redeem early."""
+    holding = HoldingFactory.create(
+        asset=AssetFactory.create(
+            name="EDO1235", asset_type="bond", source_symbol="", quote_currency=""
+        ),
+        wallet_label=valued_holdings["pln"].wallet_label,
+        location=valued_holdings["pln"].location,
+    )
+    DailyValuationFactory.create(
+        date=LAST_DAY,
+        holding=holding,
+        quantity=Decimal(10),
+        price=Decimal("106.51"),
+        value_pln=Decimal("1065.10"),
+        redemption_cost_pln=Decimal("30.00"),
+    )
+    return holding

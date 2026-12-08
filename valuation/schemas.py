@@ -23,6 +23,7 @@ class Position(BaseModel):
     price_date: dt.date | None = None
     fx_rate: Decimal | None = None
     value_pln: Decimal | None = None
+    redemption_cost_pln: Decimal | None = None
     missing: str = ""
 
 

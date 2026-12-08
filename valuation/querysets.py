@@ -24,6 +24,10 @@ class DailyValuationQuerySet(models.QuerySet["DailyValuation"]):
         """Rows of one day."""
         return self.filter(date=day)
 
+    def redemption_cost(self) -> Decimal | None:
+        """Total early-redemption cost in PLN, or None when no row has one (no bonds)."""
+        return self.aggregate(total=Sum("redemption_cost_pln"))["total"]
+
     def last_date(self) -> dt.date | None:
         return self.aggregate(last=Max("date"))["last"]
 

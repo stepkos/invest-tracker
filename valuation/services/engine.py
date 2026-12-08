@@ -4,6 +4,8 @@ value_pln = quantity in price units x price x premium multiplier x FX rate to PL
 
 Prices and FX rates are forward-filled: a weekend or holiday uses the last quote on or
 before the day. Cash is priced at 1 in its own currency, so only its FX rate matters.
+Bonds with the "bond formula" price source are priced per bond in PLN by
+`bonds.services.formula`, which also gives the cost of redeeming them early.
 """
 
 import datetime as dt
@@ -12,6 +14,8 @@ from bisect import bisect_right
 from collections.abc import Mapping
 from decimal import Decimal
 
+from bonds.models import BondSeries
+from bonds.services.formula import MissingInflationError, bond_quote
 from core.utils import quantize
 from portfolio.constants import AssetType
 from portfolio.models import Asset
@@ -89,3 +93,32 @@ def value_position(
     if fx_rate is None:
         return position.model_copy(update={"missing": f"no {currency}/PLN rate yet"})
     return position.model_copy(update={"value_pln": value_in_pln(asset, quantity, price, fx_rate)})
+
+
+def value_bond_position(
+    series: BondSeries | None,
+    holding_id: uuid.UUID,
+    day: dt.date,
+    quantity: Decimal,
+    inflation: Mapping[tuple[int, int], Decimal],
+) -> Position:
+    """Value `quantity` bonds on `day` with the bond formula; gross, plus the redemption cost."""
+    position = Position(holding_id=holding_id, date=day, quantity=quantity)
+    if series is None:
+        return position.model_copy(update={"missing": "no bond terms on the asset"})
+    try:
+        quote = bond_quote(series, day, inflation)
+    except MissingInflationError as error:
+        return position.model_copy(
+            update={"missing": f"{error} (add it under Treasury bonds > Inflation readings)"}
+        )
+    return position.model_copy(
+        update={
+            "price": quote.price,
+            "price_currency": BASE_CURRENCY,
+            "price_date": day,
+            "fx_rate": Decimal(1),
+            "value_pln": quantize(quantity * quote.price, VALUE_DECIMALS),
+            "redemption_cost_pln": quantize(quantity * quote.redemption_fee, VALUE_DECIMALS),
+        }
+    )
