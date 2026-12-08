@@ -1,7 +1,6 @@
 """Builds the dashboard from stored daily valuations (one query per widget)."""
 
 import datetime as dt
-import uuid
 from collections.abc import Callable, Mapping
 from decimal import Decimal
 
@@ -89,7 +88,7 @@ def location_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdown
     locations = list(Location.objects.order_by("name"))
     slot = {location.pk: index for index, location in enumerate(locations)}
     names = {location.pk: location.name for location in locations}
-    totals: Mapping[uuid.UUID, Decimal] = day.totals_by("holding__location")
+    totals = day.totals_by("holding__location")
     slices = categorical_slices(totals, total, slot_of=slot.__getitem__, name_of=names.__getitem__)
     return Breakdown(key="location", title="By location", slices=slices)
 

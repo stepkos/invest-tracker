@@ -16,7 +16,7 @@ class HistoryPeriod(models.TextChoices):
 
 DEFAULT_HISTORY_PERIOD = HistoryPeriod.YEAR
 # Calendar days shown by the fixed-length periods; YTD and All are computed.
-HISTORY_PERIOD_DAYS: dict[str, int] = {
+HISTORY_PERIOD_DAYS: dict[HistoryPeriod, int] = {
     HistoryPeriod.MONTH: 30,
     HistoryPeriod.QUARTER: 91,
     HistoryPeriod.HALF_YEAR: 182,

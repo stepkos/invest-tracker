@@ -67,7 +67,7 @@ class WalletLabel(BaseModel):
     sort_order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
-        ordering: ClassVar = ["sort_order", "name"]
+        ordering: ClassVar[list[str]] = ["sort_order", "name"]
 
     def __str__(self) -> str:
         return self.name
@@ -80,7 +80,7 @@ class Location(BaseModel):
     kind = models.CharField(max_length=16, choices=LocationKind.choices, default=LocationKind.OTHER)
 
     class Meta:
-        ordering: ClassVar = ["name"]
+        ordering: ClassVar[list[str]] = ["name"]
 
     def __str__(self) -> str:
         return self.name
@@ -151,8 +151,8 @@ class Asset(BaseModel):
     objects = queryset_manager(AssetQuerySet)
 
     class Meta:
-        ordering: ClassVar = ["asset_type", "name"]
-        constraints: ClassVar = [
+        ordering: ClassVar[list[str]] = ["asset_type", "name"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(
                 fields=["price_source", "source_symbol"],
                 condition=~Q(source_symbol=""),
@@ -262,8 +262,12 @@ class Holding(BaseModel):
     note = models.CharField(max_length=255, blank=True)
 
     class Meta:
-        ordering: ClassVar = ["asset__name", "wallet_label__sort_order", "location__name"]
-        constraints: ClassVar = [
+        ordering: ClassVar[list[str]] = [
+            "asset__name",
+            "wallet_label__sort_order",
+            "location__name",
+        ]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(
                 fields=["asset", "wallet_label", "location"], name="holding_unique_placement"
             ),
@@ -280,7 +284,7 @@ class Snapshot(BaseModel):
     note = models.TextField(blank=True)
 
     class Meta:
-        ordering: ClassVar = ["-taken_on"]
+        ordering: ClassVar[list[str]] = ["-taken_on"]
         get_latest_by = "taken_on"
 
     def __str__(self) -> str:
@@ -300,8 +304,8 @@ class SnapshotLine(BaseModel):
     )
 
     class Meta:
-        ordering: ClassVar = ["holding__asset__name"]
-        constraints: ClassVar = [
+        ordering: ClassVar[list[str]] = ["holding__asset__name"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(
                 fields=["snapshot", "holding"], name="snapshot_line_unique_holding"
             ),

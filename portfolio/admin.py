@@ -86,7 +86,9 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
         (None, {"fields": ("note",)}),
     )
 
-    def get_inlines(self, request: HttpRequest, obj: Asset | None) -> list[type[InlineModelAdmin]]:
+    def get_inlines(
+        self, request: HttpRequest, obj: Asset | None
+    ) -> list[type[InlineModelAdmin[Any, Asset]]]:
         """Bond terms only on bond assets (and on the add form, before the type is saved)."""
         inlines = list(super().get_inlines(request, obj))
         if obj is not None and obj.asset_type != AssetType.BOND:
