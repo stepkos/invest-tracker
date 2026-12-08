@@ -1,13 +1,6 @@
 from django.test import Client
 
 
-def test_health_returns_ok(client: Client) -> None:
-    response = client.get("/health/")
-
-    assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
-
-
 def test_root_redirects_to_admin(client: Client) -> None:
     response = client.get("/")
 

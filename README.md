@@ -31,6 +31,78 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
+## Deploy on Coolify
+
+Production runs as one Coolify "Docker Compose" resource built from
+[`compose.coolify.yaml`](compose.coolify.yaml): `web` (gunicorn, port 8000), `db` (PostgreSQL 19
+with the `postgres-data` volume) and `db-backup` (daily database dumps). On every start `web`
+applies migrations; static files are collected into the image at build time.
+
+### First deploy
+
+1. In Coolify: New resource > your GitHub repository (Coolify's GitHub App, or public URL) >
+   build pack **Docker Compose**, branch `main`, Docker Compose Location `/compose.coolify.yaml`.
+2. On the resource page set the domain of the `web` service, e.g. `https://invest.example.com`.
+   Coolify routes it to port 8000 and fills `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` from it.
+3. Deploy. Coolify generates the database user and password and the Django `SECRET_KEY` once
+   (the `SERVICE_*` magic variables in the compose file) and keeps them across deploys.
+4. Create your login: open the `web` container's Terminal in Coolify and run
+
+   ```sh
+   python manage.py createsuperuser
+   python manage.py seed_starter_data   # optional: labels, XTB location, assets from the plan
+   ```
+
+5. Optional variables under Environment Variables: `COINGECKO_API_KEY`, `LOG_LEVEL`,
+   `SECURE_HSTS_SECONDS` (e.g. `31536000` once HTTPS works for good), `BACKUP_HOUR`,
+   `BACKUP_KEEP_DAYS` (see below).
+
+The container health check calls `http://127.0.0.1:8000/health/`. `core.middleware.HealthCheckMiddleware`
+answers it before host validation and the HTTPS redirect, and returns 503 when the database
+is unreachable, so Coolify shows the app as unhealthy instead of routing to a broken one.
+
+### Daily price refresh
+
+Add a Scheduled Task on the resource:
+
+| Field | Value |
+| --- | --- |
+| Name | `fetch_prices` |
+| Command | `python manage.py fetch_prices` |
+| Frequency | `30 22 * * *` (after the US close) |
+| Container | `web` |
+
+Coolify reads the cron in the server's time zone (Servers > your server > General >
+Timezone); set it to `Europe/Warsaw` or shift the hour. The command fills every gap since the
+last stored day, so a missed or failed run heals on the next one. A failed source makes the
+task exit with an error, which Coolify shows in the task's execution log and can send to
+your notification channels. To refresh by hand,
+run the same command from the container's Terminal.
+
+### Backups
+
+`db-backup` runs `pg_dump --format=custom` once when it starts and then every day at
+`BACKUP_HOUR` (default 3, Europe/Warsaw) into the `backups` volume as
+`invest_tracker-<date>_<time>.dump`, and deletes dumps older than `BACKUP_KEEP_DAYS` (default 14).
+Its health check turns unhealthy when the newest dump is more than 26 hours old.
+
+These dumps live on the same server as the database, so they protect against mistakes
+(a bad import, a deleted row), not against losing the server. For off-site copies either
+copy the volume elsewhere (e.g. a server cron with `rclone`), or move the database to a
+Coolify-managed PostgreSQL 19 resource, whose Backups tab uploads scheduled dumps to S3: then
+remove `db` and `db-backup` from the compose file and point `DATABASE_URL` at that database.
+
+Restore a dump (from the `db-backup` container's Terminal; stop `web` first so nothing writes
+in between):
+
+```sh
+ls -t /backups                       # newest first
+pg_restore --clean --if-exists --no-owner --dbname="$PGDATABASE" /backups/<file>.dump
+```
+
+To restore on another machine, download the file and run the same `pg_restore` against that
+database.
+
 ## Data model
 
 - `portfolio`: `WalletLabel` (passive, cushion, ... with chart color and optional target
@@ -54,7 +126,8 @@ only change what moved.
 ## Prices
 
 `python manage.py fetch_prices` fetches FX rates and prices and stores them as `FxRate` and
-`PricePoint` rows. Run it once a day (a Coolify scheduled task, e.g. 22:30 Europe/Warsaw).
+`PricePoint` rows. In production a Coolify scheduled task runs it once a day (see
+[Daily price refresh](#daily-price-refresh)).
 
 | Asset | Source | Notes |
 | --- | --- | --- |
@@ -186,7 +259,8 @@ uv run pytest          # needs the database from `docker compose up -d db`
 uv run pytest --cov    # with branch coverage; fails below 90%
 ```
 
-CI runs the same checks on every pull request, plus a Docker image build.
+CI runs the same checks on every pull request, and boots the production stack from
+`compose.coolify.yaml` until the web and backup health checks pass.
 
 ## Configuration
 

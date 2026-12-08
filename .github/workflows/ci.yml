@@ -61,5 +61,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Build image
-        run: docker build -t invest-tracker:ci .
+      # Builds the image and boots the Coolify stack with production settings, waiting for
+      # the web health check (behind host validation and the HTTPS redirect) and the first
+      # database backup.
+      - name: Build and start production stack
+        env:
+          SERVICE_USER_POSTGRES: invest_tracker
+          SERVICE_PASSWORD_POSTGRES: ci-password
+          SERVICE_BASE64_64_SECRETKEY: ci-secret-key-that-is-long-enough-for-the-deploy-check
+          SERVICE_FQDN_WEB: invest.example.com
+          SERVICE_URL_WEB: https://invest.example.com
+        run: docker compose -f compose.coolify.yaml up --detach --build --wait --wait-timeout 300
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.coolify.yaml logs

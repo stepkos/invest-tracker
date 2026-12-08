@@ -1,0 +1,96 @@
+# Production stack for Coolify. Create a "Docker Compose" resource from this repository and
+# set "Docker Compose Location" to /compose.coolify.yaml. See "Deploy on Coolify" in README.md.
+#
+# SERVICE_* variables are Coolify magic variables: Coolify generates the database user,
+# password and Django secret key once and keeps them, and fills SERVICE_FQDN_WEB /
+# SERVICE_URL_WEB from the domain set for the web service. Outside Coolify, export them
+# yourself (CI does, see .github/workflows/ci.yml).
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      # Declares the web service's domain to Coolify; its proxy routes it to port 8000.
+      - SERVICE_URL_WEB_8000
+      - SECRET_KEY=${SERVICE_BASE64_64_SECRETKEY}
+      - DATABASE_URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@db:5432/${POSTGRES_DB:-invest_tracker}
+      - ALLOWED_HOSTS=${SERVICE_FQDN_WEB}
+      - CSRF_TRUSTED_ORIGINS=${SERVICE_URL_WEB}
+      - SECURE_SSL_REDIRECT=${SECURE_SSL_REDIRECT:-True}
+      - SECURE_HSTS_SECONDS=${SECURE_HSTS_SECONDS:-0}
+      - COINGECKO_API_KEY=${COINGECKO_API_KEY:-}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    expose:
+      - "8000"
+    # The image's HEALTHCHECK calls http://127.0.0.1:8000/health/ (database included).
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-invest_tracker}
+      POSTGRES_USER: ${SERVICE_USER_POSTGRES}
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Daily pg_dump of the database into the "backups" volume, kept for BACKUP_KEEP_DAYS.
+  # Uses the postgres image because pg_dump must be at least the server's version.
+  # Dumps once at start, then every day at BACKUP_HOUR (Europe/Warsaw). Unhealthy when the
+  # newest dump is older than 26 hours, so a broken backup shows up in Coolify.
+  db-backup:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Warsaw
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-invest_tracker}
+      PGUSER: ${SERVICE_USER_POSTGRES}
+      PGPASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -u
+        backup() {
+          file="/backups/$${PGDATABASE}-$$(date +%Y-%m-%d_%H%M%S).dump"
+          if pg_dump --format=custom --file="$$file.partial" && mv "$$file.partial" "$$file"; then
+            echo "Backup saved: $$file ($$(du -h "$$file" | cut -f1))"
+          else
+            rm -f "$$file.partial"
+            echo "Backup FAILED" >&2
+          fi
+          find /backups -name '*.dump' -mtime +"$$BACKUP_KEEP_DAYS" -print -delete
+        }
+        backup
+        while true; do
+          next=$$(date -d "today $$BACKUP_HOUR:00" +%s)
+          [ "$$next" -le "$$(date +%s)" ] && next=$$(date -d "tomorrow $$BACKUP_HOUR:00" +%s)
+          sleep $$((next - $$(date +%s)))
+          backup
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name '*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+      start_interval: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  backups:
