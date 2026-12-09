@@ -121,6 +121,12 @@ UNFOLD = {
             "type": "image/svg+xml",
             "href": lambda request: static("core/favicon.svg"),
         },
+        {
+            # Safari asks for this PNG (opaque, full-bleed; iOS rounds the corners).
+            "rel": "apple-touch-icon",
+            "sizes": "180x180",
+            "href": lambda request: static("core/apple-touch-icon.png"),
+        },
     ],
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,

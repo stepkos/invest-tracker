@@ -33,3 +33,4 @@ def test_admin_pages_link_the_favicon(admin_client: Client) -> None:
     response = admin_client.get("/admin/")
 
     assert b"core/favicon.svg" in response.content
+    assert b"core/apple-touch-icon.png" in response.content
