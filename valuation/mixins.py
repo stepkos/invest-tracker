@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 from django.contrib import messages
 from django.contrib.admin import ModelAdmin
 from django.db.models import Model, QuerySet
-from django.forms import ModelForm
+from django.forms import BaseModelFormSet, ModelForm
 from django.http import HttpRequest
 
 from valuation.services.rebuild import rebuild_valuations
@@ -41,7 +41,11 @@ class RebuildValuationsMixin(ModelAdmin):
             )
 
     def save_related(
-        self, request: HttpRequest, form: ModelForm[Any], formsets: Any, change: bool
+        self,
+        request: HttpRequest,
+        form: ModelForm[Model],
+        formsets: Iterable[BaseModelFormSet[Model, Any]],
+        change: bool,
     ) -> None:
         super().save_related(request, form, formsets, change)
         if self.valuation_fields is not None and not (
@@ -57,18 +61,18 @@ class RebuildValuationsMixin(ModelAdmin):
                 dates.append(old)
         self._rebuild(request, dates)
 
-    def _valuation_inline_changed(self, formsets: Any) -> bool:
+    def _valuation_inline_changed(self, formsets: Iterable[BaseModelFormSet[Model, Any]]) -> bool:
         return any(
             formset.model in self.valuation_inline_models and formset.has_changed()
             for formset in formsets
         )
 
-    def delete_model(self, request: HttpRequest, obj: Any) -> None:
+    def delete_model(self, request: HttpRequest, obj: Model) -> None:
         dates = self._affected_dates([obj])
         super().delete_model(request, obj)
         self._rebuild(request, dates)
 
-    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Any]) -> None:
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Model]) -> None:
         dates = self._affected_dates(queryset)
         super().delete_queryset(request, queryset)
         self._rebuild(request, dates)

@@ -53,13 +53,15 @@ class DailyValuation(BaseModel):
     objects = queryset_manager(DailyValuationQuerySet)
 
     class Meta:
-        ordering: ClassVar = ["-date", "holding__asset__name"]
+        ordering: ClassVar[list[str]] = ["-date", "holding__asset__name"]
         get_latest_by = "date"
         verbose_name = "daily value"
-        constraints: ClassVar = [
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["holding", "date"], name="daily_valuation_unique_day"),
         ]
-        indexes: ClassVar = [models.Index(fields=["date"], name="daily_valuation_date")]
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(fields=["date"], name="daily_valuation_date")
+        ]
 
     def __str__(self) -> str:
         return f"{self.holding} {self.date.isoformat()}: {self.value_pln} PLN"
