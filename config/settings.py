@@ -122,6 +122,13 @@ UNFOLD = {
             "href": lambda request: static("core/favicon.svg"),
         },
         {
+            # PNG fallback with transparent rounded corners for browsers without SVG icons (Safari).
+            "rel": "icon",
+            "type": "image/png",
+            "sizes": "96x96",
+            "href": lambda request: static("core/favicon-96x96.png"),
+        },
+        {
             # Safari asks for this PNG (opaque, full-bleed; iOS rounds the corners).
             "rel": "apple-touch-icon",
             "sizes": "180x180",
