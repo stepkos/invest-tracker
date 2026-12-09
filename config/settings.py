@@ -9,6 +9,7 @@ from django.templatetags.static import static
 from django.urls import reverse_lazy
 
 from config.env import BASE_DIR, AppSettings
+from config.logging import setup_logging
 
 app_settings = AppSettings()
 
@@ -98,14 +99,7 @@ if not DEBUG:
     SECURE_REDIRECT_EXEMPT = [r"^health/$"]
     SECURE_HSTS_SECONDS = app_settings.secure_hsts_seconds
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": app_settings.log_level},
-    # httpx logs every request at INFO; fetch_prices prints its own summary.
-    "loggers": {"httpx": {"level": "WARNING"}},
-}
+setup_logging(level=app_settings.log_level)
 
 COINGECKO_API_KEY = (
     app_settings.coingecko_api_key.get_secret_value() if app_settings.coingecko_api_key else ""
