@@ -1,14 +1,19 @@
 """Reusable filters and aggregates over daily valuations."""
 
 import datetime as dt
+import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Literal, Self, overload
 
 from django.db import models
 from django.db.models import F, Max, Sum
 
 if TYPE_CHECKING:
     from valuation.models import DailyValuation  # noqa: F401 (used as a string in the base class)
+
+
+# Group-by fields whose values are primary keys of the holding, its label or its location.
+type PkGroupField = Literal["holding", "holding__wallet_label", "holding__location"]
 
 
 class DailyValuationQuerySet(models.QuerySet["DailyValuation"]):
@@ -36,7 +41,11 @@ class DailyValuationQuerySet(models.QuerySet["DailyValuation"]):
         rows = self.values("date").annotate(total=Sum("value_pln")).order_by("date")
         return {row["date"]: row["total"] or Decimal(0) for row in rows}
 
-    def totals_by(self, field: str) -> dict[Any, Decimal]:
+    @overload
+    def totals_by(self, field: PkGroupField) -> dict[uuid.UUID, Decimal]: ...
+    @overload
+    def totals_by(self, field: Literal["holding__asset__asset_type"]) -> dict[str, Decimal]: ...
+    def totals_by(self, field: str) -> dict[uuid.UUID, Decimal] | dict[str, Decimal]:
         """Value in PLN per distinct value of `field` (e.g. "holding__location"), largest first.
 
         Rows without a value count as zero, so a group whose prices are all missing is kept.

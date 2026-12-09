@@ -1,6 +1,7 @@
 """Choices and fixed values shared by the portfolio models, admin and services."""
 
 from decimal import Decimal
+from typing import TypedDict
 
 from django.db import models
 
@@ -54,9 +55,19 @@ class LocationKind(models.TextChoices):
     OTHER = "other", "Other"
 
 
+class AssetTypeDefaults(TypedDict, total=False):
+    """Asset fields filled in for a type when the form leaves them blank."""
+
+    price_source: PriceSource
+    source_symbol: str
+    unit: Unit
+    price_unit: Unit
+    quote_currency: str
+
+
 # Defaults applied in `Asset.clean` when the form leaves a field blank, so adding an asset
 # needs only a name, a type and usually a symbol.
-ASSET_TYPE_DEFAULTS: dict[str, dict[str, str]] = {
+ASSET_TYPE_DEFAULTS: dict[str, AssetTypeDefaults] = {
     AssetType.STOCK: {"price_source": PriceSource.YAHOO, "unit": Unit.SHARE},
     AssetType.ETF: {"price_source": PriceSource.YAHOO, "unit": Unit.SHARE},
     AssetType.CRYPTO: {

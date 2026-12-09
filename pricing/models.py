@@ -34,9 +34,9 @@ class PricePoint(BaseModel):
     objects = queryset_manager(PricePointQuerySet)
 
     class Meta:
-        ordering: ClassVar = ["-date", "asset__name"]
+        ordering: ClassVar[list[str]] = ["-date", "asset__name"]
         get_latest_by = "date"
-        constraints: ClassVar = [
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["asset", "date"], name="price_point_unique_day"),
         ]
 
@@ -59,10 +59,10 @@ class FxRate(BaseModel):
     objects = queryset_manager(FxRateQuerySet)
 
     class Meta:
-        ordering: ClassVar = ["-date", "currency"]
+        ordering: ClassVar[list[str]] = ["-date", "currency"]
         get_latest_by = "date"
         verbose_name = "FX rate"
-        constraints: ClassVar = [
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["currency", "date"], name="fx_rate_unique_day"),
         ]
 

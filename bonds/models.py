@@ -73,7 +73,7 @@ class BondSeries(BaseModel):
     )
 
     class Meta:
-        ordering: ClassVar = ["purchase_date", "series_code"]
+        ordering: ClassVar[list[str]] = ["purchase_date", "series_code"]
         verbose_name = "bond series"
         verbose_name_plural = "bond series"
 
@@ -145,9 +145,9 @@ class InflationReading(BaseModel):
     objects = queryset_manager(InflationReadingQuerySet)
 
     class Meta:
-        ordering: ClassVar = ["-year", "-month"]
+        ordering: ClassVar[list[str]] = ["-year", "-month"]
         verbose_name = "inflation reading"
-        constraints: ClassVar = [
+        constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["year", "month"], name="inflation_unique_month"),
         ]
 

@@ -4,7 +4,7 @@ Safe to run more than once: existing rows (matched by name) are left untouched, 
 made in the admin are never overwritten.
 """
 
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from django.db import transaction
 
@@ -12,19 +12,40 @@ from core.commands import CommandMessagesMixin
 from portfolio.constants import AssetType, LocationKind
 from portfolio.models import Asset, Location, WalletLabel
 
-WALLET_LABELS: list[dict[str, Any]] = [
+
+class WalletLabelSeed(TypedDict):
+    name: str
+    color: str
+    sort_order: int
+
+
+class LocationSeed(TypedDict):
+    name: str
+    kind: LocationKind
+
+
+class AssetSeed(TypedDict):
+    """Only the fields that differ from the asset type defaults."""
+
+    name: str
+    asset_type: AssetType
+    source_symbol: NotRequired[str]
+    quote_currency: NotRequired[str]
+
+
+WALLET_LABELS: list[WalletLabelSeed] = [
     {"name": "passive", "color": "#2563eb", "sort_order": 1},
     {"name": "aggressive", "color": "#dc2626", "sort_order": 2},
     {"name": "cushion", "color": "#16a34a", "sort_order": 3},
     {"name": "free flow", "color": "#ca8a04", "sort_order": 4},
 ]
 
-LOCATIONS: list[dict[str, Any]] = [
+LOCATIONS: list[LocationSeed] = [
     {"name": "XTB", "kind": LocationKind.BROKER},
 ]
 
 # Blank fields are filled from ASSET_TYPE_DEFAULTS by Asset.full_clean().
-ASSETS: list[dict[str, Any]] = [
+ASSETS: list[AssetSeed] = [
     {
         "name": "Take-Two Interactive",
         "asset_type": AssetType.STOCK,
