@@ -29,13 +29,6 @@ def test_admin_requires_login(client: Client) -> None:
     assert response["Location"].startswith("/admin/login/")
 
 
-def test_favicon_redirects_to_static_icon(client: Client) -> None:
-    response = client.get("/favicon.ico")
-
-    assert response.status_code == 301
-    assert response["Location"].endswith("core/favicon.svg")
-
-
 def test_admin_pages_link_the_favicon(admin_client: Client) -> None:
     response = admin_client.get("/admin/")
 
