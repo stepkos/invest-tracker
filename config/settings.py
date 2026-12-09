@@ -5,6 +5,7 @@ the typed interface for environment variables. See `.env.example` for the full l
 """
 
 import dj_database_url
+from django.templatetags.static import static
 from django.urls import reverse_lazy
 
 from config.env import BASE_DIR, AppSettings
@@ -114,6 +115,13 @@ UNFOLD = {
     "SITE_TITLE": "Invest Tracker",
     "SITE_HEADER": "Invest Tracker",
     "SITE_URL": reverse_lazy("admin:index"),
+    "SITE_FAVICONS": [
+        {
+            "rel": "icon",
+            "type": "image/svg+xml",
+            "href": lambda request: static("core/favicon.svg"),
+        },
+    ],
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,
     "DASHBOARD_CALLBACK": "dashboard.views.dashboard_callback",
