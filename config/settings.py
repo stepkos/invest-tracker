@@ -4,6 +4,8 @@ Every value that differs between environments comes from `config.env.AppSettings
 the typed interface for environment variables. See `.env.example` for the full list.
 """
 
+import datetime as dt
+
 import dj_database_url
 from django.templatetags.static import static
 from django.urls import reverse_lazy
@@ -26,12 +28,15 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_celery_beat",
+    "django_celery_results",
     "core",
     "portfolio",
     "pricing",
     "bonds",
     "valuation",
     "dashboard",
+    "scheduling",
 ]
 
 MIDDLEWARE = [
@@ -104,6 +109,21 @@ setup_logging(level=app_settings.log_level)
 COINGECKO_API_KEY = (
     app_settings.coingecko_api_key.get_secret_value() if app_settings.coingecko_api_key else ""
 )
+
+# Celery: Redis broker, schedules and results in the database (edited and read in the admin).
+CELERY_BROKER_URL = app_settings.celery_broker_url
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_RESULT_BACKEND = "django-db"
+CELERY_RESULT_EXTENDED = True  # keep task name, args and worker next to the result
+CELERY_RESULT_EXPIRES = dt.timedelta(days=90)  # beat purges older results daily
+CELERY_TASK_TRACK_STARTED = True
+CELERY_WORKER_SEND_TASK_EVENTS = True  # for Flower
+CELERY_TASK_SEND_SENT_EVENT = True
+CELERY_TASK_TIME_LIMIT = 60 * 60
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False  # keep the format from config.logging
+DJANGO_CELERY_BEAT_TZ_AWARE = USE_TZ
 
 UNFOLD = {
     "SITE_TITLE": "Invest Tracker",
