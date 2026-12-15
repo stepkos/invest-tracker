@@ -53,9 +53,9 @@ class AppSettings(BaseSettings):
         default=None,
         description="Optional CoinGecko Demo API key; prices are fetched keyless without it.",
     )
-    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
-        default="INFO",
-        description="Root logger level.",
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] | None = Field(
+        default=None,
+        description="Root logger level; overrides `[tool.logging] level` in pyproject.toml.",
     )
 
     @field_validator("allowed_hosts", "csrf_trusted_origins", mode="before")

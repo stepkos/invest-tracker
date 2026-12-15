@@ -170,7 +170,9 @@ Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at 
 | `repositories/` | Clients of external APIs that return schemas and never touch the database |
 
 `config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
-module-level clients. The current time comes only from `core.utils` (`get_local_datetime()`,
+module-level clients. Logging is set up by `config/logging.py` from `[tool.logging]` in
+`pyproject.toml` (level, format, per-logger levels; `LOG_LEVEL` overrides the level), and modules get
+loggers with `config.logging.get_logger(__name__)`. The current time comes only from `core.utils` (`get_local_datetime()`,
 `get_local_date()`, `get_local_time()` in Europe/Warsaw, `get_utc_date()`), never from
 `timezone.now()` or `date.today()`, and tests freeze that one clock with the `frozen_now` fixture. Management
 commands extend `core.commands.CommandMessagesMixin` for styled output. Tests live in the
@@ -205,4 +207,4 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
-| `LOG_LEVEL` | `INFO` | |
+| `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |

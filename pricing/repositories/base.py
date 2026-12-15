@@ -6,7 +6,6 @@ saves them.
 """
 
 import datetime as dt
-import logging
 import time
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -14,11 +13,12 @@ from typing import Any, Protocol
 import httpx
 from pydantic import ValidationError
 
+from config.logging import get_logger
 from portfolio.constants import PriceSource
 from pricing.constants import RETRY_DELAYS_SECONDS, RETRY_STATUS_CODES
 from pricing.schemas import FetchResult
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class PriceRepository(Protocol):
