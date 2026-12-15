@@ -4,10 +4,14 @@ version = "0.1.0"
 description = "Personal investment portfolio tracker with value history in PLN."
 requires-python = ">=3.15"
 dependencies = [
+    "celery[redis]>=5.7.0",
     "curl-cffi>=0.17.0",
     "dj-database-url>=3.1.2",
     "django>=6.1",
+    "django-celery-beat>=2.9.0",
+    "django-celery-results>=2.6.0",
     "django-unfold>=0.111.0",
+    "flower>=2.2.0",
     "gunicorn>=27.0.1",
     "httpx>=0.29.0",
     "psycopg[binary]>=3.3.9",
@@ -32,6 +36,17 @@ dev = [
 
 [tool.uv]
 package = false
+# django-celery-beat 2.9.0 caps Django <6.1; its main branch already allows 6.1.
+# Drop this override once a release with Django 6.1 support is out.
+override-dependencies = ["django>=6.1"]
+
+[tool.logging]
+level = "INFO"
+format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+[tool.logging.loggers]
+# httpx logs every request at INFO; fetch_prices prints its own summary.
+httpx = "WARNING"
 
 [tool.ruff]
 line-length = 100
@@ -59,7 +74,7 @@ filterwarnings = ["ignore:No directory at:UserWarning"]
 
 [tool.coverage.run]
 branch = true
-source = ["bonds", "config", "core", "dashboard", "portfolio", "pricing", "valuation"]
+source = ["bonds", "config", "core", "dashboard", "portfolio", "pricing", "scheduling", "valuation"]
 omit = ["*/migrations/*", "config/asgi.py", "config/wsgi.py"]
 
 [tool.coverage.report]

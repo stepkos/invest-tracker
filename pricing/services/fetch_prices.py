@@ -8,13 +8,13 @@ there is no snapshot yet. Rows entered by hand (source "manual") are never overw
 """
 
 import datetime as dt
-import logging
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 
 from django.db import transaction
 from django.db.models import Min
 
+from config.logging import get_logger
 from core.utils import get_local_date
 from portfolio.constants import PriceSource
 from portfolio.models import Asset, Snapshot
@@ -30,7 +30,7 @@ from pricing.repositories.base import PriceRepository
 from pricing.schemas import DateRange, FetchResult, SourceReport
 from pricing.services.planning import earliest_need, latest_quotes, series_start
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def default_backfill_start(today: dt.date) -> dt.date:

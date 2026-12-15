@@ -5,10 +5,12 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.contrib.auth.models import User
 from django.db.models import Model
 from django.test import Client
 
 from portfolio.models import Asset, Holding, Location, Snapshot, SnapshotLine, WalletLabel
+from pricing.schemas import SymbolSuggestion
 from tests.helpers import admin_url
 from tests.portfolio.factories import (
     AssetFactory,
@@ -249,3 +251,203 @@ def test_asset_changelist_filters_by_type(admin_client: Client) -> None:
     response = admin_client.get(admin_url(Asset, "changelist"), {"asset_type__exact": "crypto"})
 
     assert [asset.name for asset in response.context["cl"].result_list] == ["Bitcoin"]
+
+
+def asset_post_data(**fields: str) -> dict[str, str]:
+    return {
+        "name": "",
+        "asset_type": "",
+        "is_active": "on",
+        "price_source": "",
+        "source_symbol": "",
+        "quote_currency": "",
+        "unit": "",
+        "price_unit": "",
+        "fine_weight": "",
+        "fine_weight_unit": "",
+        "premium_percent": "0",
+        "note": "",
+        **management_form("bond_series", total=0),
+        **management_form("holdings", total=0),
+        "_save": "Save",
+        **fields,
+    }
+
+
+class TestAssetForm:
+    def test_add_page_carries_the_form_rules(self, admin_client: Client) -> None:
+        response = admin_client.get(admin_url(Asset, "add"))
+
+        config = response.context["asset_form_config"]
+        assert config["types"]["crypto"]["sources"] == ["coingecko", "yahoo", "manual"]
+        assert config["types"]["gold"]["units"] == ["gram", "troy_oz", "piece"]
+        assert config["searchUrl"] == "/admin/portfolio/asset/symbol-search/"
+        assert config["currencyUrl"] == "/admin/portfolio/asset/quote-currency/"
+        content = response.content.decode()
+        assert 'id="asset-form-config"' in content
+        assert "portfolio/asset_form.js" in content
+        # Unfold shows the metal fields only for metals.
+        assert 'x-show="[&quot;gold&quot;, &quot;silver&quot;].includes(asset_type)' in content
+
+    def test_hidden_metal_fields_are_cleared_on_a_stock(self, admin_client: Client) -> None:
+        data = asset_post_data(
+            name="Nvidia",
+            asset_type="stock",
+            source_symbol="NVDA",
+            quote_currency="usd",
+            price_unit="gram",
+            fine_weight="1",
+            fine_weight_unit="gram",
+            premium_percent="5",
+        )
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        asset = Asset.objects.get(name="Nvidia")
+        assert (asset.quote_currency, asset.price_unit, asset.fine_weight) == ("USD", "", None)
+        assert (asset.fine_weight_unit, asset.premium_percent) == ("", Decimal(0))
+
+    def test_coin_fields_are_kept_for_pieces(self, admin_client: Client) -> None:
+        data = asset_post_data(
+            name="Krugerrand 1 oz",
+            asset_type="gold",
+            unit="piece",
+            fine_weight="1",
+            fine_weight_unit="troy_oz",
+            premium_percent="4",
+        )
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        asset = Asset.objects.get(name="Krugerrand 1 oz")
+        assert (asset.fine_weight, asset.premium_percent) == (Decimal(1), Decimal(4))
+        assert asset.price_unit == "gram"
+
+    def test_cash_symbol_is_upper_cased_and_sets_the_currency(self, admin_client: Client) -> None:
+        data = asset_post_data(
+            name="Cash CHF", asset_type="currency", source_symbol=" chf", quote_currency="EUR"
+        )
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        asset = Asset.objects.get(name="Cash CHF")
+        assert (asset.source_symbol, asset.quote_currency) == ("CHF", "CHF")
+
+    def test_source_that_does_not_fit_the_type_is_an_error(self, admin_client: Client) -> None:
+        data = asset_post_data(
+            name="Bitcoin", asset_type="crypto", price_source="nbp_fx", source_symbol="bitcoin"
+        )
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 200
+        errors = response.context["adminform"].form.errors
+        assert errors["price_source"] == [
+            "Use one of these for Crypto: CoinGecko, Yahoo Finance, Manual entry."
+        ]
+
+
+class TestQuoteCurrency:
+    def test_blank_currency_of_a_yahoo_symbol_comes_from_yahoo(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("portfolio.forms.yahoo_currency", {"CDR.WA": "PLN"}.get)
+        data = asset_post_data(name="CD Projekt", asset_type="stock", source_symbol="CDR.WA")
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        assert Asset.objects.get(name="CD Projekt").quote_currency == "PLN"
+
+    def test_typed_currency_is_not_looked_up(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "portfolio.forms.yahoo_currency", lambda symbol: pytest.fail("looked up")
+        )
+        data = asset_post_data(
+            name="Nvidia", asset_type="stock", source_symbol="NVDA", quote_currency="USD"
+        )
+
+        assert admin_client.post(admin_url(Asset, "add"), data).status_code == 302
+
+    def test_unknown_yahoo_currency_asks_for_it(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("portfolio.forms.yahoo_currency", lambda symbol: None)
+        data = asset_post_data(name="Typo", asset_type="stock", source_symbol="NVDAA")
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 200
+        assert response.context["adminform"].form.errors["quote_currency"] == [
+            "Yahoo did not tell the currency of NVDAA; enter it."
+        ]
+
+    def test_coingecko_always_prices_in_pln(self, admin_client: Client) -> None:
+        data = asset_post_data(
+            name="Bitcoin", asset_type="crypto", source_symbol="bitcoin", quote_currency="USD"
+        )
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        assert Asset.objects.get(name="Bitcoin").quote_currency == "PLN"
+
+    def test_lookup_view(self, admin_client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("portfolio.admin.yahoo_currency", {"SWDA.L": "GBP"}.get)
+
+        response = admin_client.get("/admin/portfolio/asset/quote-currency/", {"symbol": "SWDA.L"})
+
+        assert response.json() == {"currency": "GBP"}
+
+    def test_lookup_view_needs_asset_permission(self, client: Client) -> None:
+        staff = User.objects.create_user("viewer", password="pass", is_staff=True)
+        client.force_login(staff)
+
+        response = client.get("/admin/portfolio/asset/quote-currency/", {"symbol": "NVDA"})
+
+        assert response.status_code == 403
+
+
+class TestSymbolSearchView:
+    URL = "/admin/portfolio/asset/symbol-search/"
+
+    def test_returns_suggestions(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[tuple[str, str, str]] = []
+
+        def fake_search(source: str, query: str, asset_type: str) -> list[SymbolSuggestion]:
+            calls.append((source, query, asset_type))
+            return [SymbolSuggestion(symbol="NVDA", name="NVIDIA Corporation")]
+
+        monkeypatch.setattr("portfolio.admin.search_symbols", fake_search)
+
+        response = admin_client.get(self.URL, {"source": "yahoo", "q": " nvidia ", "type": "stock"})
+
+        assert response.json() == {
+            "results": [{"symbol": "NVDA", "name": "NVIDIA Corporation", "detail": ""}]
+        }
+        assert calls == [("yahoo", "nvidia", "stock")]
+
+    def test_short_query_is_not_searched(self, admin_client: Client) -> None:
+        response = admin_client.get(self.URL, {"source": "yahoo", "q": "n"})
+
+        assert response.json() == {"results": []}
+
+    def test_needs_staff_login(self, client: Client) -> None:
+        response = client.get(self.URL, {"source": "yahoo", "q": "nvidia"})
+
+        assert response.status_code == 302
+
+    def test_needs_asset_permission(self, client: Client) -> None:
+        staff = User.objects.create_user("viewer", password="pass", is_staff=True)
+        client.force_login(staff)
+
+        response = client.get(self.URL, {"source": "yahoo", "q": "nvidia"})
+
+        assert response.status_code == 403

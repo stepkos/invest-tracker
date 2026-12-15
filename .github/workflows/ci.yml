@@ -62,8 +62,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # Builds the image and boots the Coolify stack with production settings, waiting for
-      # the web health check (behind host validation and the HTTPS redirect) and the first
-      # database backup.
+      # the web health check (behind host validation and the HTTPS redirect), the Celery
+      # worker's ping and the first database backup.
       - name: Build and start production stack
         env:
           SERVICE_USER_POSTGRES: invest_tracker

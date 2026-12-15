@@ -14,28 +14,33 @@ docker compose up --build
 docker compose exec web python manage.py createsuperuser
 ```
 
-Open http://localhost:8000/admin/. To start with the wallet labels, the XTB location and the
+Open http://localhost:8000/admin/ (Flower, the live Celery monitor, is at
+http://localhost:5555). Compose starts `db`, `redis`, `web`, and the Celery `worker`, `beat`
+and `flower`; see [Background tasks](#background-tasks). To start with the wallet labels, the XTB location and the
 assets from the plan, run `python manage.py seed_starter_data` (safe to repeat; it never
 overwrites rows you edited).
 
 ## Run locally
 
-Start only the database in Docker and run Django on the host:
+Start only the database and Redis in Docker and run Django on the host:
 
 ```sh
 cp .env.example .env
-docker compose up -d db
+docker compose up -d db redis
 uv sync
 uv run python manage.py migrate
 uv run python manage.py createsuperuser
 uv run python manage.py runserver
+uv run celery -A config worker --loglevel=INFO   # in another terminal, to run tasks
+uv run celery -A config beat --loglevel=INFO --scheduler django_celery_beat.schedulers:DatabaseScheduler
 ```
 
 ## Deploy on Coolify
 
 Production runs as one Coolify "Docker Compose" resource built from
 [`compose.coolify.yaml`](compose.coolify.yaml): `web` (gunicorn, port 8000), `db` (PostgreSQL 19
-with the `postgres-data` volume) and `db-backup` (daily database dumps). On every start `web`
+with the `postgres-data` volume), `redis` (Celery broker), `worker` and `beat` (Celery) and
+`db-backup` (daily database dumps). On every start `web`
 applies migrations; static files are collected into the image at build time.
 
 ### First deploy
@@ -61,23 +66,19 @@ The container health check calls `http://127.0.0.1:8000/health/`. `core.middlewa
 answers it before host validation and the HTTPS redirect, and returns 503 when the database
 is unreachable, so Coolify shows the app as unhealthy instead of routing to a broken one.
 
-### Daily price refresh
+### Background tasks and the daily price refresh
 
-Add a Scheduled Task on the resource:
+`worker` and `beat` run the Celery tasks with `redis` as the broker (see
+[Background tasks](#background-tasks)). The "Daily price sync" schedule (every day 22:30
+Europe/Warsaw) is created by the first `migrate`, so nothing has to be set up in Coolify: no
+Scheduled Task is needed. Schedules are edited in the admin under **Periodic Tasks**, and every
+run with its output is under **Celery Results > Task results**. There is no Flower on the
+server; to run a sync by hand, use **Run now** in the admin or run
+`python manage.py fetch_prices` from the `web` container's Terminal.
 
-| Field | Value |
-| --- | --- |
-| Name | `fetch_prices` |
-| Command | `python manage.py fetch_prices` |
-| Frequency | `30 22 * * *` (after the US close) |
-| Container | `web` |
-
-Coolify reads the cron in the server's time zone (Servers > your server > General >
-Timezone); set it to `Europe/Warsaw` or shift the hour. The command fills every gap since the
-last stored day, so a missed or failed run heals on the next one. A failed source makes the
-task exit with an error, which Coolify shows in the task's execution log and can send to
-your notification channels. To refresh by hand,
-run the same command from the container's Terminal.
+Only `web` runs migrations; `worker` and `beat` start after it is healthy and set
+`RUN_MIGRATIONS=0`. `beat` has no HTTP server, so its health check is off; `worker` is healthy
+when it answers a Celery ping.
 
 ### Backups
 
@@ -126,8 +127,8 @@ only change what moved.
 ## Prices
 
 `python manage.py fetch_prices` fetches FX rates and prices and stores them as `FxRate` and
-`PricePoint` rows. In production a Coolify scheduled task runs it once a day (see
-[Daily price refresh](#daily-price-refresh)).
+`PricePoint` rows. Celery beat runs it every day at 22:30 Europe/Warsaw (see
+[Background tasks](#background-tasks)); it can also be run by hand.
 
 | Asset | Source | Notes |
 | --- | --- | --- |
@@ -208,6 +209,42 @@ earned so far, nothing from maturity on) is stored next to each bond's daily val
 `redemption_cost_pln` and shown separately on the dashboard. A bond can still use the "manual"
 price source with prices entered by hand.
 
+## Background tasks
+
+[Celery](https://docs.celeryq.dev/) runs the sync jobs in the background, with Redis as the
+broker. In Docker Compose:
+
+- `worker` runs the tasks;
+- `beat` sends periodic tasks on time, reading the schedules from the database;
+- `flower` shows workers and tasks live at http://localhost:5555.
+
+| Task | Runs | Does |
+| --- | --- | --- |
+| `pricing.fetch_prices` | "Daily price sync", every day 22:30 Europe/Warsaw | `fetch_prices`, then rebuilds values |
+| `valuation.rebuild_valuations` | "Rebuild all valuations", disabled | `rebuild_valuations` |
+
+Both schedules are created by the first `migrate` and edited in the admin under
+**Periodic Tasks > Periodic tasks**: change the crontab, enable or disable, or add a schedule
+of your own. Task kwargs mirror the command options, e.g. `{"start": "2026-01-01",
+"sources": ["yahoo"]}` for `fetch_prices --from 2026-01-01 --source yahoo`, or
+`{"start": "2026-01-01", "end": "2026-06-30"}` for a rebuild. Changes are picked up by beat
+without a restart.
+
+To run a task now, open its row menu (or the task page) and click **Run now**; the selected-rows
+action "Run selected tasks" does the same for several. It goes to the worker, so it needs the
+`worker` container running.
+
+Every run is stored under **Celery Results > Task results** with its status, worker and
+times, and its **Output**: everything the command printed plus the log records written while it
+ran (warnings such as retried API calls included). A failed run keeps the same output in its
+traceback. "Results and logs" next to a periodic task opens its runs. Results are kept for 90
+days (`CELERY_RESULT_EXPIRES`); the built-in `celery.backend_cleanup` task removes older ones.
+The worker's own log (`docker compose logs -f worker`) shows the same output.
+
+`django-celery-beat` 2.9.0 still caps Django below 6.1, so `pyproject.toml` overrides that cap
+(`[tool.uv] override-dependencies`); its main branch already supports 6.1. Remove the override
+once a release with 6.1 support is out.
+
 ## Dashboard
 
 The admin home page (http://localhost:8000/admin/) is the portfolio dashboard. It shows the
@@ -240,10 +277,13 @@ Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at 
 | `schemas.py` | Business models that are not stored in the database (pydantic or `TypedDict`) |
 | `utils.py` | Casts and formatting; shared ones live in `core/utils.py` |
 | `services/` or `services.py` | Use cases that combine the above, e.g. `pricing/services/fetch_prices.py` |
+| `tasks.py` | Celery tasks; thin wrappers that run a management command via `scheduling.utils.run_command` |
 | `repositories/` | Clients of external APIs that return schemas and never touch the database |
 
 `config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
-module-level clients. The current time comes only from `core.utils` (`get_local_datetime()`,
+module-level clients. Logging is set up by `config/logging.py` from `[tool.logging]` in
+`pyproject.toml` (level, format, per-logger levels; `LOG_LEVEL` overrides the level), and modules get
+loggers with `config.logging.get_logger(__name__)`. The current time comes only from `core.utils` (`get_local_datetime()`,
 `get_local_date()`, `get_local_time()` in Europe/Warsaw, `get_utc_date()`), never from
 `timezone.now()` or `date.today()`, and tests freeze that one clock with the `frozen_now` fixture. Management
 commands extend `core.commands.CommandMessagesMixin` for styled output. Tests live in the
@@ -279,4 +319,4 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
-| `LOG_LEVEL` | `INFO` | |
+| `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |
