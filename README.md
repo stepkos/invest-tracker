@@ -195,6 +195,28 @@ the history is. Snapshot changes show up in the change figure as well, since dep
 tracked yet. The data is built in `dashboard/services.py` and passed to
 `templates/admin/index.html` by Unfold's `DASHBOARD_CALLBACK` (`dashboard.views.dashboard_callback`).
 
+### Sidebar
+
+The admin sidebar (`config/unfold.py`) groups pages by job: **Portfolio** (snapshots, a
+*Take snapshot* shortcut, holdings, assets, daily values), **Organize** (wallet labels,
+locations), **Market data** (prices, FX rates, CPI), and the collapsible **Automation**
+(periodic tasks, results, schedules, Flower when `FLOWER_URL` is set) and **Administration**
+(users, groups). Related lists switch with tabs above the table (prices / FX / CPI, the four
+schedule kinds, task / group results, labels / locations, users / groups). Links follow model
+permissions, and `Ctrl+K` searches pages and records.
+
+Badges (`dashboard/badges.py`) show only when something needs a look:
+
+| Link | Badge |
+| --- | --- |
+| Snapshots | days since the last snapshot, once it is over 90 days old |
+| Daily values | holdings without a value on the last valued day |
+| Inflation (CPI) | `due` when EDO bonds are held and the reading this month's interest periods need is missing |
+| Task results | Celery runs that failed in the last 7 days |
+
+A `Development` / `Production` label next to the user menu (and `[dev]` in the browser tab)
+comes from `DEBUG`.
+
 ## Code layout
 
 Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at the repository root next to
@@ -249,4 +271,5 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
+| `FLOWER_URL` | empty | Sidebar link to Flower; Docker Compose sets `http://localhost:5555` |
 | `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |

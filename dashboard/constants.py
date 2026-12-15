@@ -59,3 +59,8 @@ UNIT_NAMES: dict[str, str] = {
     Unit.PIECE: "pcs",
     Unit.BOND: "bonds",
 }
+
+# Sidebar badges: nudge for a new snapshot once the latest is this old, and count failed
+# Celery runs over this many days.
+SNAPSHOT_REMINDER_DAYS = 90
+FAILED_TASKS_WINDOW_DAYS = 7

@@ -12,6 +12,7 @@ from django.urls import reverse_lazy
 
 from config.env import BASE_DIR, AppSettings
 from config.logging import setup_logging
+from config.unfold import SIDEBAR, TABS
 
 app_settings = AppSettings()
 
@@ -106,6 +107,9 @@ if not DEBUG:
 
 setup_logging(level=app_settings.log_level)
 
+# Optional link to the Flower UI in the sidebar (local Docker Compose only).
+FLOWER_URL = app_settings.flower_url
+
 COINGECKO_API_KEY = (
     app_settings.coingecko_api_key.get_secret_value() if app_settings.coingecko_api_key else ""
 )
@@ -152,4 +156,9 @@ UNFOLD = {
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,
     "DASHBOARD_CALLBACK": "dashboard.views.dashboard_callback",
+    "ENVIRONMENT": "config.unfold.environment",
+    "ENVIRONMENT_TITLE_PREFIX": "config.unfold.environment_title_prefix",
+    "COMMAND": {"search_models": True, "show_history": True},
+    "SIDEBAR": SIDEBAR,
+    "TABS": TABS,
 }

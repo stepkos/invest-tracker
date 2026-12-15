@@ -57,6 +57,10 @@ class AppSettings(BaseSettings):
         default="redis://localhost:6379/0",
         description="Celery broker (Redis) URL; use host `redis` inside Docker Compose.",
     )
+    flower_url: str | None = Field(
+        default=None,
+        description="Flower URL for the admin sidebar link, e.g. http://localhost:5555.",
+    )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] | None = Field(
         default=None,
         description="Root logger level; overrides `[tool.logging] level` in pyproject.toml.",
