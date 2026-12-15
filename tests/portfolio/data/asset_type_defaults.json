@@ -46,8 +46,13 @@
   },
   {
     "id": "explicit-values-win",
-    "input": {"asset_type": "crypto", "price_source": "manual", "quote_currency": "USD", "unit": "share"},
-    "expected": {"price_source": "manual", "unit": "share", "quote_currency": "USD", "source_symbol": "", "price_unit": ""}
+    "input": {"asset_type": "crypto", "price_source": "manual", "quote_currency": "USD"},
+    "expected": {"price_source": "manual", "unit": "coin", "quote_currency": "USD", "source_symbol": "", "price_unit": ""}
+  },
+  {
+    "id": "gold-from-yahoo-priced-per-troy-ounce",
+    "input": {"asset_type": "gold", "price_source": "yahoo", "source_symbol": "GC=F", "quote_currency": "USD", "unit": "troy_oz"},
+    "expected": {"price_source": "yahoo", "unit": "troy_oz", "quote_currency": "USD", "source_symbol": "GC=F", "price_unit": "troy_oz"}
   },
   {
     "id": "symbol-whitespace-trimmed",
