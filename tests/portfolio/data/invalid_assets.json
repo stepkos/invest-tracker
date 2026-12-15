@@ -75,6 +75,11 @@
     "errors": ["unit"]
   },
   {
+    "id": "coingecko-in-dollars",
+    "input": {"asset_type": "crypto", "source_symbol": "bitcoin", "quote_currency": "USD"},
+    "errors": ["quote_currency"]
+  },
+  {
     "id": "bond-formula-in-euro",
     "input": {"asset_type": "bond", "quote_currency": "EUR"},
     "errors": ["quote_currency"]

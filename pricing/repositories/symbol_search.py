@@ -17,6 +17,7 @@ from portfolio.constants import COMMON_CURRENCIES, SYMBOL_SEARCH_LIMIT, PriceSou
 from pricing.constants import (
     COINGECKO_API_URL,
     SYMBOL_SEARCH_CACHE_SECONDS,
+    YAHOO_CHART_URL,
     YAHOO_SEARCH_DEFAULT_QUOTE_TYPES,
     YAHOO_SEARCH_HEADERS,
     YAHOO_SEARCH_QUOTE_TYPES,
@@ -24,6 +25,7 @@ from pricing.constants import (
 )
 from pricing.repositories.base import SourceError
 from pricing.schemas import SymbolSuggestion
+from pricing.utils import main_currency
 
 logger = get_logger(__name__)
 
@@ -47,6 +49,22 @@ class YahooSearchQuote(BaseModel):
 
 class YahooSearchResponse(BaseModel):
     quotes: list[YahooSearchQuote] = []
+
+
+class YahooChartMeta(BaseModel):
+    currency: str | None = None
+
+
+class YahooChartResult(BaseModel):
+    meta: YahooChartMeta
+
+
+class YahooChart(BaseModel):
+    result: list[YahooChartResult] | None = None
+
+
+class YahooChartResponse(BaseModel):
+    chart: YahooChart
 
 
 class CoinGeckoSearchCoin(BaseModel):
@@ -144,3 +162,36 @@ def search_symbols(source: str, query: str, asset_type: str = "") -> list[Symbol
         return []
     cache.set(cache_key, [item.model_dump() for item in suggestions], SYMBOL_SEARCH_CACHE_SECONDS)
     return suggestions
+
+
+def fetch_yahoo_currency(symbol: str, client: httpx.Client | None = None) -> str | None:
+    """Currency Yahoo prices `symbol` in, as stored (GBp pence becomes GBP)."""
+    with client or http_client(YAHOO_SEARCH_HEADERS) as http:
+        response = http.get(
+            YAHOO_CHART_URL.format(symbol=symbol), params={"range": "1d", "interval": "1d"}
+        )
+    if response.status_code == httpx.codes.NOT_FOUND:
+        return None
+    if response.is_error:
+        raise SourceError(f"Yahoo chart for {symbol} answered {response.status_code}")
+    chart = YahooChartResponse.model_validate(response.json()).chart
+    currency = chart.result[0].meta.currency if chart.result else None
+    return main_currency(currency) if currency else None
+
+
+def yahoo_currency(symbol: str) -> str | None:
+    """Cached `fetch_yahoo_currency`; None when Yahoo does not know the symbol or fails."""
+    symbol = symbol.strip()
+    if not symbol:
+        return None
+    cache_key = f"yahoo-currency:{symbol.upper()}"
+    if (cached := cache.get(cache_key)) is not None:
+        return cached or None
+    try:
+        currency = fetch_yahoo_currency(symbol)
+    except (SourceError, httpx.HTTPError, ValueError) as error:
+        logger.warning("Yahoo currency lookup for %r failed: %s", symbol, error)
+        return None
+    # An unknown symbol is cached as "" so it is not asked again on every keystroke.
+    cache.set(cache_key, currency or "", SYMBOL_SEARCH_CACHE_SECONDS)
+    return currency

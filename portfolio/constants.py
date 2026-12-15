@@ -120,7 +120,8 @@ ASSET_TYPE_UNITS: dict[str, tuple[Unit, ...]] = {
 # What the source symbol means at each price source; shown under the field in the admin.
 SOURCE_SYMBOL_HINTS: dict[str, str] = {
     PriceSource.YAHOO: (
-        "Yahoo ticker, e.g. NVDA, CDR.WA, IWDA.L (XTB '.UK' is Yahoo '.L'), SI=F, GC=F. "
+        "Yahoo ticker, e.g. NVDA, CDR.WA, IWDA.L (XTB '.UK' is Yahoo '.L'). For metals: "
+        "SI=F is COMEX silver futures and GC=F COMEX gold futures, both USD per troy ounce. "
         "Type a name or ticker to search."
     ),
     PriceSource.COINGECKO: "CoinGecko id, e.g. bitcoin, ethereum. Type a name to search.",
@@ -157,4 +158,12 @@ SYMBOL_SEARCH_LIMIT = 8
 METAL_SOURCE_PRICE_UNITS: dict[str, Unit] = {
     PriceSource.NBP_GOLD: Unit.GRAM,
     PriceSource.YAHOO: Unit.TROY_OUNCE,
+}
+
+# Sources that always price in one currency: CoinGecko is asked for PLN prices, NBP gold is in
+# PLN and the bond formula values bonds in PLN. The admin hides the quote currency for them.
+FIXED_QUOTE_CURRENCIES: dict[str, str] = {
+    PriceSource.COINGECKO: "PLN",
+    PriceSource.NBP_GOLD: "PLN",
+    PriceSource.BOND_FORMULA: "PLN",
 }

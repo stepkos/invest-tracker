@@ -15,6 +15,13 @@ def parse_date(value: str) -> dt.date:
         raise ArgumentTypeError(f"Use a date like 2026-12-01, not {value!r}.") from error
 
 
+def main_currency(currency: str) -> str:
+    """Main currency of a quote currency: GBp pence is GBP."""
+    if currency in SUBUNIT_CURRENCIES:
+        return SUBUNIT_CURRENCIES[currency][0]
+    return currency.upper()
+
+
 def to_main_unit(close: Decimal, currency: str) -> tuple[Decimal, str]:
     """Convert a close quoted in a subunit (GBp pence) to the main currency (GBP)."""
     if currency in SUBUNIT_CURRENCIES:

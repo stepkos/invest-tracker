@@ -7,8 +7,12 @@ import pytest
 import respx
 from django.core.cache import cache
 
-from pricing.constants import COINGECKO_API_URL, YAHOO_SEARCH_URL
-from pricing.repositories.symbol_search import search_currencies, search_symbols
+from pricing.constants import COINGECKO_API_URL, YAHOO_CHART_URL, YAHOO_SEARCH_URL
+from pricing.repositories.symbol_search import (
+    search_currencies,
+    search_symbols,
+    yahoo_currency,
+)
 from pricing.schemas import SymbolSuggestion
 
 YAHOO_ANSWER = {
@@ -115,3 +119,44 @@ def test_currencies_match_code_or_name() -> None:
     assert search_symbols("nbp_fx", "zloty") == [
         SymbolSuggestion(symbol="PLN", name="Polish zloty")
     ]
+
+
+def chart(currency: str | None) -> dict[str, object]:
+    return {"chart": {"result": [{"meta": {"currency": currency}}], "error": None}}
+
+
+@pytest.mark.parametrize(
+    ("symbol", "answer", "expected"),
+    [("NVDA", "USD", "USD"), ("CDR.WA", "PLN", "PLN"), ("SWDA.L", "GBp", "GBP")],
+)
+def test_yahoo_currency_in_main_unit(
+    http: respx.MockRouter, symbol: str, answer: str, expected: str
+) -> None:
+    http.get(YAHOO_CHART_URL.format(symbol=symbol)).respond(json=chart(answer))
+
+    assert yahoo_currency(f" {symbol} ") == expected
+
+
+def test_unknown_yahoo_symbol_has_no_currency_and_is_cached(http: respx.MockRouter) -> None:
+    route = http.get(YAHOO_CHART_URL.format(symbol="NOPE")).respond(404)
+
+    assert yahoo_currency("NOPE") is None
+    assert yahoo_currency("nope".upper()) is None
+    assert route.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "response",
+    [httpx.Response(500), httpx.Response(200, json={"chart": {"result": None}})],
+    ids=["server-error", "no-result"],
+)
+def test_failed_currency_lookup_gives_none(
+    http: respx.MockRouter, response: httpx.Response
+) -> None:
+    http.get(YAHOO_CHART_URL.format(symbol="NVDA")).mock(return_value=response)
+
+    assert yahoo_currency("NVDA") is None
+
+
+def test_blank_symbol_has_no_currency() -> None:
+    assert yahoo_currency("  ") is None

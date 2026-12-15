@@ -282,6 +282,7 @@ class TestAssetForm:
         assert config["types"]["crypto"]["sources"] == ["coingecko", "yahoo", "manual"]
         assert config["types"]["gold"]["units"] == ["gram", "troy_oz", "piece"]
         assert config["searchUrl"] == "/admin/portfolio/asset/symbol-search/"
+        assert config["currencyUrl"] == "/admin/portfolio/asset/quote-currency/"
         content = response.content.decode()
         assert 'id="asset-form-config"' in content
         assert "portfolio/asset_form.js" in content
@@ -347,6 +348,69 @@ class TestAssetForm:
         assert errors["price_source"] == [
             "Use one of these for Crypto: CoinGecko, Yahoo Finance, Manual entry."
         ]
+
+
+class TestQuoteCurrency:
+    def test_blank_currency_of_a_yahoo_symbol_comes_from_yahoo(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("portfolio.forms.yahoo_currency", {"CDR.WA": "PLN"}.get)
+        data = asset_post_data(name="CD Projekt", asset_type="stock", source_symbol="CDR.WA")
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        assert Asset.objects.get(name="CD Projekt").quote_currency == "PLN"
+
+    def test_typed_currency_is_not_looked_up(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "portfolio.forms.yahoo_currency", lambda symbol: pytest.fail("looked up")
+        )
+        data = asset_post_data(
+            name="Nvidia", asset_type="stock", source_symbol="NVDA", quote_currency="USD"
+        )
+
+        assert admin_client.post(admin_url(Asset, "add"), data).status_code == 302
+
+    def test_unknown_yahoo_currency_asks_for_it(
+        self, admin_client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("portfolio.forms.yahoo_currency", lambda symbol: None)
+        data = asset_post_data(name="Typo", asset_type="stock", source_symbol="NVDAA")
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 200
+        assert response.context["adminform"].form.errors["quote_currency"] == [
+            "Yahoo did not tell the currency of NVDAA; enter it."
+        ]
+
+    def test_coingecko_always_prices_in_pln(self, admin_client: Client) -> None:
+        data = asset_post_data(
+            name="Bitcoin", asset_type="crypto", source_symbol="bitcoin", quote_currency="USD"
+        )
+
+        response = admin_client.post(admin_url(Asset, "add"), data)
+
+        assert response.status_code == 302
+        assert Asset.objects.get(name="Bitcoin").quote_currency == "PLN"
+
+    def test_lookup_view(self, admin_client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("portfolio.admin.yahoo_currency", {"SWDA.L": "GBP"}.get)
+
+        response = admin_client.get("/admin/portfolio/asset/quote-currency/", {"symbol": "SWDA.L"})
+
+        assert response.json() == {"currency": "GBP"}
+
+    def test_lookup_view_needs_asset_permission(self, client: Client) -> None:
+        staff = User.objects.create_user("viewer", password="pass", is_staff=True)
+        client.force_login(staff)
+
+        response = client.get("/admin/portfolio/asset/quote-currency/", {"symbol": "NVDA"})
+
+        assert response.status_code == 403
 
 
 class TestSymbolSearchView:

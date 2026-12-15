@@ -19,6 +19,7 @@ from portfolio.constants import (
     ASSET_TYPE_PRICE_SOURCES,
     ASSET_TYPE_UNITS,
     COMMON_CURRENCIES,
+    FIXED_QUOTE_CURRENCIES,
     METAL_SOURCE_PRICE_UNITS,
     METAL_TYPES,
     SEARCHABLE_SOURCES,
@@ -32,7 +33,7 @@ from portfolio.constants import (
 from portfolio.forms import AssetAdminForm
 from portfolio.models import Asset, Holding, Location, Snapshot, SnapshotLine, WalletLabel
 from portfolio.services import latest_snapshot, prefill_lines
-from pricing.repositories.symbol_search import search_symbols
+from pricing.repositories.symbol_search import search_symbols, yahoo_currency
 from valuation.mixins import RebuildValuationsMixin
 
 
@@ -57,9 +58,13 @@ class HoldingInline(TabularInline):
 
 
 METAL_TYPES_JS = json.dumps(sorted(METAL_TYPES))
+DEFAULT_SOURCES_JS = json.dumps(
+    {asset_type: defaults["price_source"] for asset_type, defaults in ASSET_TYPE_DEFAULTS.items()}
+)
+FIXED_CURRENCY_SOURCES_JS = json.dumps(sorted(FIXED_QUOTE_CURRENCIES))
 
 
-def asset_form_config(search_url: str) -> dict[str, Any]:
+def asset_form_config(search_url: str, currency_url: str) -> dict[str, Any]:
     """Rules the asset form script uses to filter choices and mark optional fields."""
     return {
         "types": {
@@ -78,7 +83,9 @@ def asset_form_config(search_url: str) -> dict[str, Any]:
         "symbolOptionalSources": sorted(SYMBOL_OPTIONAL_SOURCES),
         "searchableSources": sorted(SEARCHABLE_SOURCES),
         "currencies": COMMON_CURRENCIES,
+        "fixedQuoteCurrencies": FIXED_QUOTE_CURRENCIES,
         "searchUrl": search_url,
+        "currencyUrl": currency_url,
         "searchMinLength": SYMBOL_SEARCH_MIN_LENGTH,
     }
 
@@ -139,7 +146,11 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
     )
     # Alpine.js expressions (Unfold) over the form's current values.
     conditional_fields = {  # noqa: RUF012 - Unfold reads it as a plain dict
-        "quote_currency": f"asset_type !== '{AssetType.CURRENCY}'",
+        # Hidden for cash (it is the symbol) and for sources that always price in PLN.
+        "quote_currency": (
+            f"asset_type !== '{AssetType.CURRENCY}' && !{FIXED_CURRENCY_SOURCES_JS}"
+            f".includes(price_source || {DEFAULT_SOURCES_JS}[asset_type])"
+        ),
         "price_unit": f"{METAL_TYPES_JS}.includes(asset_type)",
         **dict.fromkeys(
             ("fine_weight", "fine_weight_unit", "premium_percent"),
@@ -153,12 +164,25 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
             self.admin_site.admin_view(self.symbol_search_view),
             name="portfolio_asset_symbol_search",
         )
-        return [search, *super().get_urls()]
+        currency = path(
+            "quote-currency/",
+            self.admin_site.admin_view(self.quote_currency_view),
+            name="portfolio_asset_quote_currency",
+        )
+        return [search, currency, *super().get_urls()]
+
+    def _check_form_permission(self, request: HttpRequest) -> None:
+        if not (self.has_add_permission(request) or self.has_change_permission(request)):
+            raise PermissionDenied
+
+    def quote_currency_view(self, request: HttpRequest) -> JsonResponse:
+        """Currency Yahoo prices a symbol in: `?symbol=CDR.WA` gives {"currency": "PLN"}."""
+        self._check_form_permission(request)
+        return JsonResponse({"currency": yahoo_currency(request.GET.get("symbol", ""))})
 
     def symbol_search_view(self, request: HttpRequest) -> JsonResponse:
         """Symbol suggestions for the asset form: `?source=yahoo&q=nvidia&type=stock`."""
-        if not (self.has_add_permission(request) or self.has_change_permission(request)):
-            raise PermissionDenied
+        self._check_form_permission(request)
         query = request.GET.get("q", "").strip()
         source = request.GET.get("source", "")
         if len(query) < SYMBOL_SEARCH_MIN_LENGTH:
@@ -176,8 +200,10 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
         form_url: str = "",
         obj: Asset | None = None,
     ) -> HttpResponse:
+        site = self.admin_site.name
         context["asset_form_config"] = asset_form_config(
-            reverse(f"{self.admin_site.name}:portfolio_asset_symbol_search")
+            reverse(f"{site}:portfolio_asset_symbol_search"),
+            reverse(f"{site}:portfolio_asset_quote_currency"),
         )
         return super().render_change_form(request, context, add, change, form_url, obj)
 

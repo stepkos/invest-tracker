@@ -83,19 +83,22 @@
     setHint(input, hint);
   };
 
-  // Rebuilds a select with `values` (plus a blank "default" option). The current value is
-  // kept when it still fits; `keepUnknown` also keeps one that does not (on page load, so a
-  // stored value is never dropped silently).
+  // Rebuilds a select: a blank "Default: X" option, then the other `values`. The default
+  // itself is not listed again; a stored value equal to it shows as the blank option, which
+  // saves the same. `keepUnknown` keeps a stored value that does not fit (on page load, so
+  // it is never dropped silently).
   const fillSelect = (select, values, labels, defaultValue, keepUnknown) => {
     const current = select.value;
-    const allowed = [...values];
-    if (keepUnknown && current && !allowed.includes(current)) allowed.push(current);
-    const options = [
-      new Option(defaultValue ? `Default: ${labels[defaultValue] || defaultValue}` : "---------", ""),
-      ...allowed.map((value) => new Option(labels[value] || value, value)),
-    ];
-    select.replaceChildren(...options);
-    select.value = allowed.includes(current) ? current : "";
+    const others = values.filter((value) => value !== defaultValue);
+    if (keepUnknown && current && current !== defaultValue && !others.includes(current)) {
+      others.push(current);
+    }
+    const blankLabel = defaultValue ? `Default: ${labels[defaultValue] || defaultValue}` : "---------";
+    select.replaceChildren(
+      new Option(blankLabel, ""),
+      ...others.map((value) => new Option(labels[value] || value, value)),
+    );
+    select.value = others.includes(current) ? current : "";
     if (select.value !== current) fireChange(select);
   };
 
@@ -121,12 +124,11 @@
     fillSelect(inputs.unit, rules.units, unitLabels, rules.defaults.unit, keepUnknown);
   };
 
-  const updatePriceUnitDefault = () => {
+  const updatePriceUnitDefault = (keepUnknown) => {
     if (!inputs.priceUnit || !isMetal()) return;
     const value =
       config.metalSourcePriceUnits[effectiveSource()] || defaults().price_unit || "";
-    const blank = inputs.priceUnit.querySelector('option[value=""]');
-    if (blank) blank.textContent = value ? `Default: ${config.unitLabels[value]}` : "---------";
+    fillSelect(inputs.priceUnit, ["gram", "troy_oz"], config.unitLabels, value, keepUnknown);
   };
 
   const updateHints = () => {
@@ -146,8 +148,7 @@
     describe(
       inputs.source,
       false,
-      `Leave blank for ${config.sourceLabels[typeDefaults.price_source]}.` +
-        (rules.sources.length > 1 ? ` Also possible: ${rules.sources.slice(1).map((s) => config.sourceLabels[s]).join(", ")}.` : ""),
+      "Where the daily price comes from. Manual entry means you type prices in yourself.",
     );
 
     // Source symbol.
@@ -167,30 +168,28 @@
       inputs.symbol.placeholder = { yahoo: "e.g. NVDA", coingecko: "e.g. bitcoin" }[source] || "";
     }
 
-    // Quote currency (hidden for cash, where it equals the symbol).
+    // Quote currency. Unfold hides it for cash (it is the symbol) and for sources that
+    // always price in PLN; Yahoo tells it, so only manual prices need it typed.
     if (inputs.currency) {
-      if (source === "bond_formula") {
-        describe(inputs.currency, false, "Leave blank: the bond formula values bonds in PLN.");
-        inputs.currency.placeholder = "PLN";
-      } else if (typeDefaults.quote_currency) {
-        describe(inputs.currency, false, `Leave blank for ${typeDefaults.quote_currency}. Change it only if ${sourceLabel} quotes in another currency.`);
-        inputs.currency.placeholder = typeDefaults.quote_currency;
+      if (source === "yahoo") {
+        describe(inputs.currency, false, "Filled in from Yahoo when you pick or type a symbol (USD for NVDA, PLN for CDR.WA, GBP for pence lines). Leave blank to let Yahoo decide on save.");
+        inputs.currency.placeholder = "from Yahoo";
       } else {
-        describe(inputs.currency, true, "Currency of the price at the source, e.g. USD for NVDA, PLN for CDR.WA. For pence (GBp) quotes enter GBP.");
-        inputs.currency.placeholder = "e.g. USD";
+        describe(inputs.currency, true, "Currency of the prices you enter, e.g. PLN.");
+        inputs.currency.placeholder = "e.g. PLN";
       }
     }
 
     // Unit.
     if (rules.units.length === 1) {
-      describe(inputs.unit, false, `Always ${config.unitLabels[rules.units[0]]} for this type; leave blank.`);
+      describe(inputs.unit, false, "The only unit for this type.");
     } else {
-      describe(inputs.unit, false, `Leave blank for ${config.unitLabels[typeDefaults.unit]}. Pick "${config.unitLabels.piece}" for coins and bars counted in pieces.`);
+      describe(inputs.unit, false, `Unit of the quantity in snapshots. Pick "${config.unitLabels.piece}" for coins and bars counted in pieces.`);
     }
 
     // Metal fields (shown by Unfold only for metals / pieces).
     if (isMetal()) {
-      describe(inputs.priceUnit, false, "Unit the source quotes: NBP gold per gram, Yahoo GC=F and SI=F per troy ounce. Leave blank to follow the source.");
+      describe(inputs.priceUnit, false, "Unit the source quotes: NBP gold per gram, Yahoo GC=F and SI=F per troy ounce. The default follows the price source.");
       const piece = effectiveUnit() === "piece";
       describe(inputs.fineWeight, piece, "Fine metal in one coin or bar, e.g. 1 for a 1 oz coin.");
       describe(inputs.fineWeightUnit, piece, "Unit of the fine weight above.");
@@ -207,7 +206,7 @@
   const update = (keepUnknown) => {
     updateChoices(keepUnknown);
     updateInlines();
-    updatePriceUnitDefault();
+    updatePriceUnitDefault(keepUnknown);
     updateHints();
     updateSymbolList();
   };
@@ -264,6 +263,28 @@
     }, 300);
   };
 
+  // A Yahoo symbol fills a blank quote currency with the currency Yahoo prices it in.
+  let currencyController = null;
+  const lookUpCurrency = async () => {
+    if (!inputs.currency || inputs.currency.value.trim() || effectiveSource() !== "yahoo") return;
+    const symbol = inputs.symbol.value.trim() || (inputs.source.value ? "" : defaults().source_symbol || "");
+    if (!symbol) return;
+    currencyController?.abort();
+    currencyController = new AbortController();
+    try {
+      const url = `${config.currencyUrl}?${new URLSearchParams({ symbol })}`;
+      const response = await fetch(url, { signal: currencyController.signal });
+      if (!response.ok) return;
+      const { currency } = await response.json();
+      if (currency && !inputs.currency.value.trim()) {
+        inputs.currency.value = currency;
+        fireChange(inputs.currency);
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") console.warn("Currency lookup failed", error);
+    }
+  };
+
   // Picking a suggestion fills a blank name.
   const fillNameFromSymbol = () => {
     if (!inputs.name || inputs.name.value.trim()) return;
@@ -283,14 +304,18 @@
 
   inputs.type.addEventListener("change", () => update(false));
   inputs.source.addEventListener("change", () => {
-    updatePriceUnitDefault();
+    updatePriceUnitDefault(false);
+    lookUpCurrency();
     updateHints();
     updateSymbolList();
   });
   inputs.unit.addEventListener("change", updateHints);
   if (inputs.symbol) {
     inputs.symbol.addEventListener("input", search);
-    inputs.symbol.addEventListener("change", fillNameFromSymbol);
+    inputs.symbol.addEventListener("change", () => {
+      fillNameFromSymbol();
+      lookUpCurrency();
+    });
   }
   inputs.currency?.addEventListener("blur", () => {
     inputs.currency.value = inputs.currency.value.trim().toUpperCase();

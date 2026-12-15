@@ -66,3 +66,5 @@ YAHOO_SEARCH_DEFAULT_QUOTE_TYPES = frozenset(
 )
 # Search answers are kept this long, so typing the same prefix again is instant.
 SYMBOL_SEARCH_CACHE_SECONDS = 24 * 60 * 60
+# Chart endpoint whose metadata names the currency a Yahoo symbol trades in.
+YAHOO_CHART_URL = "https://query2.finance.yahoo.com/v8/finance/chart/{symbol}"

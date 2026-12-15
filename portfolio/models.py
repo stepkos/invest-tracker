@@ -19,6 +19,7 @@ from portfolio.constants import (
     ASSET_TYPE_DEFAULTS,
     ASSET_TYPE_PRICE_SOURCES,
     ASSET_TYPE_UNITS,
+    FIXED_QUOTE_CURRENCIES,
     GRAMS_PER_TROY_OUNCE,
     METAL_SOURCE_PRICE_UNITS,
     METAL_TYPES,
@@ -30,7 +31,6 @@ from portfolio.constants import (
     Unit,
 )
 from portfolio.querysets import AssetQuerySet
-from pricing.constants import BASE_CURRENCY
 
 currency_code_validator = RegexValidator(
     r"^[A-Z]{3}$", "Use an upper-case ISO 4217 code, e.g. PLN, USD, GBP."
@@ -191,6 +191,8 @@ class Asset(BaseModel):
         for field_name, value in ASSET_TYPE_DEFAULTS.get(self.asset_type, {}).items():
             if not getattr(self, field_name):
                 setattr(self, field_name, value)
+        if fixed_currency := FIXED_QUOTE_CURRENCIES.get(self.price_source):
+            self.quote_currency = self.quote_currency or fixed_currency
         if self.asset_type == AssetType.CURRENCY:
             if self.source_symbol and not self.quote_currency:
                 self.quote_currency = self.source_symbol
@@ -212,11 +214,12 @@ class Asset(BaseModel):
             errors["unit"] = "Choose a unit."
         errors.update(self._type_mismatch_errors())
 
-        if self.price_source == PriceSource.BOND_FORMULA:
-            if self.asset_type != AssetType.BOND:
-                errors["price_source"] = "The bond formula only values treasury bonds."
-            if self.quote_currency != BASE_CURRENCY:
-                errors["quote_currency"] = "The bond formula values bonds in PLN."
+        if self.price_source == PriceSource.BOND_FORMULA and self.asset_type != AssetType.BOND:
+            errors["price_source"] = "The bond formula only values treasury bonds."
+        fixed_currency = FIXED_QUOTE_CURRENCIES.get(self.price_source)
+        if fixed_currency and self.quote_currency != fixed_currency:
+            source_label = PriceSource(self.price_source).label
+            errors["quote_currency"] = f"{source_label} prices are in {fixed_currency}."
 
         if self.asset_type == AssetType.CURRENCY and self.source_symbol != self.quote_currency:
             errors["source_symbol"] = "For cash the symbol must equal the currency code."
