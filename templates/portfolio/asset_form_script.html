@@ -1,0 +1,5 @@
+{% load static %}
+{{ asset_form_config|json_script:"asset-form-config" }}
+<datalist id="asset-symbol-suggestions"></datalist>
+<datalist id="asset-currency-suggestions"></datalist>
+<script src="{% static 'portfolio/asset_form.js' %}"></script>
