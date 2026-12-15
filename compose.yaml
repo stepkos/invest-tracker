@@ -81,7 +81,8 @@ services:
       - --scheduler=django_celery_beat.schedulers:DatabaseScheduler
       - --pidfile=
     healthcheck:
-      disable: true
+      # No HTTP server here; turn off the image's web health check.
+      test: ["NONE"]
 
   # Live view of workers and tasks: http://localhost:5555
   flower:
@@ -90,4 +91,5 @@ services:
     ports:
       - "5555:5555"
     healthcheck:
-      disable: true
+      # No HTTP server here; turn off the image's web health check.
+      test: ["NONE"]
