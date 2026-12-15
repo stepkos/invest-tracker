@@ -46,3 +46,13 @@ class SourceReport(BaseModel):
     saved: int = 0
     errors: dict[str, str] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
+
+
+class SymbolSuggestion(BaseModel):
+    """One search hit for the asset form: the symbol to store and what it is."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    name: str
+    detail: str = ""

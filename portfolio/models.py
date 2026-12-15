@@ -7,7 +7,7 @@ snapshot counts as zero.
 """
 
 from decimal import Decimal
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -17,7 +17,10 @@ from django.db.models import Q
 from core.models import BaseModel, queryset_manager
 from portfolio.constants import (
     ASSET_TYPE_DEFAULTS,
+    ASSET_TYPE_PRICE_SOURCES,
+    ASSET_TYPE_UNITS,
     GRAMS_PER_TROY_OUNCE,
+    METAL_SOURCE_PRICE_UNITS,
     METAL_TYPES,
     SYMBOL_OPTIONAL_SOURCES,
     WEIGHT_UNITS,
@@ -44,6 +47,19 @@ def convert_weight(amount: Decimal, from_unit: str, to_unit: str) -> Decimal:
     if from_unit == Unit.TROY_OUNCE:
         return amount * GRAMS_PER_TROY_OUNCE
     return amount / GRAMS_PER_TROY_OUNCE
+
+
+def unused_asset_fields(asset_type: str, unit: str) -> dict[str, Any]:
+    """Blank values for the asset fields that `asset_type` and `unit` do not use.
+
+    The admin hides these fields, so a value left in one must not block saving.
+    """
+    unused: dict[str, Any] = {}
+    if asset_type not in METAL_TYPES:
+        unused["price_unit"] = ""
+    if asset_type not in METAL_TYPES or unit != Unit.PIECE:
+        unused |= {"fine_weight": None, "fine_weight_unit": "", "premium_percent": Decimal(0)}
+    return unused
 
 
 class WalletLabel(BaseModel):
@@ -170,6 +186,8 @@ class Asset(BaseModel):
 
     def apply_type_defaults(self) -> None:
         """Fill blank fields with the defaults for the asset type."""
+        if self.asset_type in METAL_TYPES and not self.price_unit:
+            self.price_unit = METAL_SOURCE_PRICE_UNITS.get(self.price_source, "")
         for field_name, value in ASSET_TYPE_DEFAULTS.get(self.asset_type, {}).items():
             if not getattr(self, field_name):
                 setattr(self, field_name, value)
@@ -192,6 +210,7 @@ class Asset(BaseModel):
             errors["quote_currency"] = "Enter the quote currency."
         if not self.unit:
             errors["unit"] = "Choose a unit."
+        errors.update(self._type_mismatch_errors())
 
         if self.price_source == PriceSource.BOND_FORMULA:
             if self.asset_type != AssetType.BOND:
@@ -213,6 +232,19 @@ class Asset(BaseModel):
 
         if errors:
             raise ValidationError(errors)
+
+    def _type_mismatch_errors(self) -> dict[str, str]:
+        errors: dict[str, str] = {}
+        type_label = AssetType(self.asset_type).label if self.asset_type in AssetType else ""
+        sources = ASSET_TYPE_PRICE_SOURCES.get(self.asset_type, ())
+        if self.price_source and sources and self.price_source not in sources:
+            names = ", ".join(str(PriceSource(source).label) for source in sources)
+            errors["price_source"] = f"Use one of these for {type_label}: {names}."
+        units = ASSET_TYPE_UNITS.get(self.asset_type, ())
+        if self.unit and units and self.unit not in units:
+            names = ", ".join(str(Unit(unit).label) for unit in units)
+            errors["unit"] = f"Use one of these for {type_label}: {names}."
+        return errors
 
     def _metal_errors(self) -> dict[str, str]:
         errors: dict[str, str] = {}

@@ -3,7 +3,7 @@
 import datetime as dt
 from decimal import Decimal
 
-from portfolio.constants import PriceSource
+from portfolio.constants import AssetType, PriceSource
 
 BASE_CURRENCY = "PLN"
 
@@ -47,3 +47,22 @@ FETCHED_SOURCES = (
     PriceSource.YAHOO,
     PriceSource.COINGECKO,
 )
+
+YAHOO_SEARCH_URL = "https://query2.finance.yahoo.com/v1/finance/search"
+# Yahoo answers 429 to clients without a browser-like User-Agent.
+YAHOO_SEARCH_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; invest-tracker)"}
+# Yahoo quote types the asset form offers per asset type; other types (options, single
+# stock futures) only clutter the suggestions.
+YAHOO_SEARCH_QUOTE_TYPES: dict[str, frozenset[str]] = {
+    AssetType.STOCK: frozenset({"EQUITY"}),
+    AssetType.ETF: frozenset({"ETF", "MUTUALFUND"}),
+    AssetType.CRYPTO: frozenset({"CRYPTOCURRENCY"}),
+    AssetType.GOLD: frozenset({"FUTURE", "ETF"}),
+    AssetType.SILVER: frozenset({"FUTURE", "ETF"}),
+}
+# Without an asset type: everything that has a daily close worth tracking.
+YAHOO_SEARCH_DEFAULT_QUOTE_TYPES = frozenset(
+    {"EQUITY", "ETF", "MUTUALFUND", "FUTURE", "CRYPTOCURRENCY"}
+)
+# Search answers are kept this long, so typing the same prefix again is instant.
+SYMBOL_SEARCH_CACHE_SECONDS = 24 * 60 * 60

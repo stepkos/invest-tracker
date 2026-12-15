@@ -65,6 +65,16 @@
     "errors": ["price_source", "quote_currency"]
   },
   {
+    "id": "coingecko-for-a-stock",
+    "input": {"asset_type": "stock", "source_symbol": "bitcoin", "quote_currency": "USD", "price_source": "coingecko"},
+    "errors": ["price_source"]
+  },
+  {
+    "id": "crypto-in-shares",
+    "input": {"asset_type": "crypto", "source_symbol": "bitcoin", "unit": "share"},
+    "errors": ["unit"]
+  },
+  {
     "id": "bond-formula-in-euro",
     "input": {"asset_type": "bond", "quote_currency": "EUR"},
     "errors": ["quote_currency"]
