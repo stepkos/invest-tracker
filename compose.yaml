@@ -1,3 +1,26 @@
+x-app: &app
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
+    DEBUG: ${DEBUG:-True}
+    DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@db:5432/${POSTGRES_DB:-invest_tracker}
+    CELERY_BROKER_URL: redis://redis:6379/0
+
+# Worker, beat and flower wait until web has run the migrations.
+x-celery: &celery
+  <<: *app
+  environment:
+    <<: *app-env
+    RUN_MIGRATIONS: "0"
+  depends_on:
+    web:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
 services:
   db:
     image: postgres:19
@@ -15,17 +38,58 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
-    build: .
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
-      DEBUG: ${DEBUG:-True}
-      DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@db:5432/${POSTGRES_DB:-invest_tracker}
+    <<: *app
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Runs the tasks: scheduled by beat or started with "Run now" in the admin.
+  worker:
+    <<: *celery
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  # Sends periodic tasks on time; schedules are edited in the admin (Periodic tasks).
+  beat:
+    <<: *celery
+    command:
+      - celery
+      - -A
+      - config
+      - beat
+      - --loglevel=INFO
+      - --scheduler=django_celery_beat.schedulers:DatabaseScheduler
+      - --pidfile=
+    healthcheck:
+      # No HTTP server here; turn off the image's web health check.
+      test: ["NONE"]
+
+  # Live view of workers and tasks: http://localhost:5555
+  flower:
+    <<: *celery
+    command: ["celery", "-A", "config", "flower", "--port=5555"]
+    ports:
+      - "5555:5555"
+    healthcheck:
+      # No HTTP server here; turn off the image's web health check.
+      test: ["NONE"]
