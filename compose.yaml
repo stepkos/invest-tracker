@@ -8,6 +8,7 @@ x-app: &app
     DEBUG: ${DEBUG:-True}
     DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@db:5432/${POSTGRES_DB:-invest_tracker}
     CELERY_BROKER_URL: redis://redis:6379/0
+    FLOWER_URL: ${FLOWER_URL:-http://localhost:5555}
 
 # Worker, beat and flower wait until web has run the migrations.
 x-celery: &celery
