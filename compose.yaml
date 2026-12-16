@@ -24,6 +24,7 @@ x-celery: &celery
 
 services:
   postgres:
+    container_name: postgres
     image: postgres:19
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-invest_tracker}
@@ -40,6 +41,7 @@ services:
       retries: 10
 
   redis:
+    container_name: redis
     image: redis:8-alpine
     ports:
       - "6379:6379"
@@ -50,6 +52,7 @@ services:
       retries: 10
 
   server:
+    container_name: server
     <<: *app
     ports:
       - "8000:8000"
@@ -61,6 +64,7 @@ services:
 
   # Runs the tasks: scheduled by celery-beat or started with "Run now" in the admin.
   celery-worker:
+    container_name: celery-worker
     <<: *celery
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
     healthcheck:
@@ -72,6 +76,7 @@ services:
 
   # Sends periodic tasks on time; schedules are edited in the admin (Periodic tasks).
   celery-beat:
+    container_name: celery-beat
     <<: *celery
     command:
       - celery
@@ -87,6 +92,7 @@ services:
 
   # Live view of workers and tasks: http://localhost:5555
   celery-flower:
+    container_name: celery-flower
     <<: *celery
     command: ["celery", "-A", "config", "flower", "--port=5555"]
     ports:
