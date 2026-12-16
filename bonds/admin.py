@@ -2,9 +2,11 @@
 
 from django import forms
 from django.contrib import admin
-from unfold.admin import ModelAdmin, StackedInline
+from unfold.admin import StackedInline
 
 from bonds.models import BondSeries, InflationReading
+from bonds.resources import InflationReadingResource
+from core.admin import ImportExportAdmin
 from valuation.mixins import RebuildValuationsMixin
 
 
@@ -52,9 +54,10 @@ class BondSeriesInline(StackedInline):
 
 
 @admin.register(InflationReading)
-class InflationReadingAdmin(RebuildValuationsMixin, ModelAdmin):
+class InflationReadingAdmin(RebuildValuationsMixin, ImportExportAdmin):
     """CPI y/y by month. EDO needs the reading two months before each interest period."""
 
+    resource_classes = (InflationReadingResource,)
     # A reading changes EDO values from two months on; edits are rare, so rebuild everything.
     valuation_date_field = None
     list_display = ("year", "month", "cpi_yoy_percent")

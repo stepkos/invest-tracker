@@ -1,4 +1,4 @@
-"""Admin mixin that rebuilds daily valuations after an edit that changes them."""
+"""Admin and import mixins that rebuild daily valuations after an edit that changes them."""
 
 import datetime as dt
 from collections.abc import Iterable
@@ -9,8 +9,17 @@ from django.contrib.admin import ModelAdmin
 from django.db.models import Model, QuerySet
 from django.forms import BaseModelFormSet, ModelForm
 from django.http import HttpRequest
+from import_export.resources import ModelResource
+from import_export.results import Result, RowResult
+from tablib import Dataset
 
 from valuation.services.rebuild import rebuild_valuations
+
+CHANGING_IMPORT_TYPES = (
+    RowResult.IMPORT_TYPE_NEW,
+    RowResult.IMPORT_TYPE_UPDATE,
+    RowResult.IMPORT_TYPE_DELETE,
+)
 
 
 class RebuildValuationsMixin(ModelAdmin):
@@ -76,3 +85,18 @@ class RebuildValuationsMixin(ModelAdmin):
         dates = self._affected_dates(queryset)
         super().delete_queryset(request, queryset)
         self._rebuild(request, dates)
+
+
+class RebuildValuationsResource(ModelResource):
+    """Spreadsheet import resource that rebuilds every daily value after a saved import.
+
+    The admin preview is a dry run and rebuilds nothing; the confirmed import rebuilds once
+    for the whole file, inside the import transaction.
+    """
+
+    def after_import(self, dataset: Dataset, result: Result, **kwargs: Any) -> None:
+        super().after_import(dataset, result, **kwargs)
+        if kwargs.get("dry_run") or result.has_errors() or result.has_validation_errors():
+            return
+        if any(result.totals[kind] for kind in CHANGING_IMPORT_TYPES):
+            rebuild_valuations()

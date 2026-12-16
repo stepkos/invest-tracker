@@ -4,14 +4,16 @@ Saving or deleting a row recalculates daily values from its date.
 """
 
 from django.contrib import admin
-from unfold.admin import ModelAdmin
 
+from core.admin import ImportExportAdmin
 from pricing.models import FxRate, PricePoint
+from pricing.resources import FxRateResource, PricePointResource
 from valuation.mixins import RebuildValuationsMixin
 
 
 @admin.register(PricePoint)
-class PricePointAdmin(RebuildValuationsMixin, ModelAdmin):
+class PricePointAdmin(RebuildValuationsMixin, ImportExportAdmin):
+    resource_classes = (PricePointResource,)
     valuation_date_field = "date"
     list_display = ("date", "asset", "close", "currency", "source", "updated_at")
     list_filter = ("source", "asset__asset_type", "asset")
@@ -23,7 +25,8 @@ class PricePointAdmin(RebuildValuationsMixin, ModelAdmin):
 
 
 @admin.register(FxRate)
-class FxRateAdmin(RebuildValuationsMixin, ModelAdmin):
+class FxRateAdmin(RebuildValuationsMixin, ImportExportAdmin):
+    resource_classes = (FxRateResource,)
     valuation_date_field = "date"
     list_display = ("date", "currency", "rate_to_pln", "source", "updated_at")
     list_filter = ("currency", "source")

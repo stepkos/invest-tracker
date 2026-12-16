@@ -205,8 +205,9 @@ The admin sidebar (`config/unfold.py`) groups pages by job: **Portfolio** (snaps
 *Take snapshot* shortcut, holdings, assets, daily values), **Organize** (wallet labels,
 locations), **Market data** (prices, FX rates, CPI), and the collapsible **Automation**
 (periodic tasks, results, schedules, Flower when `FLOWER_URL` is set) and **Administration**
-(users, groups). Related lists switch with tabs above the table (prices / FX / CPI, the four
-schedule kinds, task / group results, labels / locations, users / groups). Links follow model
+(users, groups, backup). Related lists switch with tabs above the table (snapshots / snapshot
+lines, prices / FX / CPI, the four schedule kinds, task / group results, labels / locations,
+users / groups). Links follow model
 permissions, and `Ctrl+K` searches pages and records.
 
 Badges (`dashboard/badges.py`) show only when something needs a look:
@@ -221,9 +222,42 @@ Badges (`dashboard/badges.py`) show only when something needs a look:
 A `Development` / `Production` label next to the user menu (and `[dev]` in the browser tab)
 comes from `DEBUG`.
 
+## Export and import
+
+Two ways, for two jobs:
+
+**Portfolio backup** (`backup` app): one JSON file with everything typed in by hand: wallet
+labels, locations, assets with their bond terms, holdings, snapshots with their lines, CPI
+readings, and prices and FX rates with source "manual". Rows refer to each other by name or
+date, never by database id, so the file is readable and imports into any database, an empty
+one included. Daily values are left out and rebuilt after an import; fetched prices are left
+out too unless asked for (CoinGecko serves only a year of crypto history, so include them when
+moving the app for good).
+
+```sh
+python manage.py export_portfolio -o backup.json            # add --with-market-data for all prices
+python manage.py import_portfolio backup.json --dry-run     # check and count, save nothing
+python manage.py import_portfolio backup.json               # then run fetch_prices for the rest
+```
+
+The same is in the admin under **Administration > Backup** (superusers only). An import adds
+and updates rows and never deletes, except that a snapshot in the file replaces the lines of
+the stored snapshot of that date. Every row is validated like the admin form, and one bad row
+stops the whole import with a list of what to fix.
+
+**Spreadsheets** ([django-import-export](https://django-import-export.readthedocs.io/)):
+Import and Export buttons (CSV, Excel) on the lists of wallet labels, locations, assets,
+holdings, snapshot lines, CPI readings, prices and FX rates; daily values have Export only.
+Export follows the list's filters. Columns name related rows (`asset` = asset name,
+`snapshot` = snapshot date) and an import shows a preview before saving, then rebuilds daily
+values. To fill a snapshot in a spreadsheet, export **Snapshot lines** filtered by the last
+snapshot, change the date and quantities, and import it: a new date creates the snapshot.
+Resources live in `<app>/resources.py`; admins extend `core.admin.ImportExportAdmin` (or
+`ExportAdmin`).
+
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at the repository root next to
+Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `scheduling`, `backup`) sit at the repository root next to
 `config`. Inside an app, each kind of code has its own module:
 
 | Module | Holds |
@@ -236,6 +270,7 @@ Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at 
 | `services/` or `services.py` | Use cases that combine the above, e.g. `pricing/services/fetch_prices.py` |
 | `tasks.py` | Celery tasks; thin wrappers that run a management command via `scheduling.utils.run_command` |
 | `repositories/` | Clients of external APIs that return schemas and never touch the database |
+| `resources.py` | Spreadsheet import/export columns (django-import-export) of the app's admin lists |
 
 `config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
 module-level clients. Logging is set up by `config/logging.py` from `[tool.logging]` in

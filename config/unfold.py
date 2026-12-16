@@ -46,6 +46,10 @@ def has_perm(request: HttpRequest, perm: str) -> bool:
     return isinstance(user, PermissionsMixin | AnonymousUser) and user.has_perm(perm)
 
 
+def is_superuser(request: HttpRequest) -> bool:
+    return bool(getattr(request.user, "is_superuser", False))
+
+
 def flower_url(request: HttpRequest) -> str:
     return settings.FLOWER_URL or ""
 
@@ -176,6 +180,12 @@ SIDEBAR: dict[str, Any] = {
             "items": [
                 model_link("Users", "person", "auth.user"),
                 model_link("Groups", "group", "auth.group"),
+                {
+                    "title": "Backup",
+                    "icon": "backup",
+                    "link": reverse_lazy("backup"),
+                    "permission": is_superuser,
+                },
             ],
         },
     ],
@@ -183,6 +193,13 @@ SIDEBAR: dict[str, Any] = {
 
 # Related models share one sidebar link and switch with tabs above the list.
 TABS: list[dict[str, Any]] = [
+    {
+        "models": ["portfolio.snapshot", "portfolio.snapshotline"],
+        "items": [
+            tab("Snapshots", "portfolio.snapshot"),
+            tab("Snapshot lines", "portfolio.snapshotline"),
+        ],
+    },
     {
         "models": ["pricing.pricepoint", "pricing.fxrate", "bonds.inflationreading"],
         "items": [
