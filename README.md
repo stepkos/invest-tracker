@@ -11,12 +11,12 @@ Stack: Python 3.15, Django 6.1, PostgreSQL 19, uv, ruff, ty, pytest.
 ```sh
 cp .env.example .env
 docker compose up --build
-docker compose exec web python manage.py createsuperuser
+docker compose exec server python manage.py createsuperuser
 ```
 
 Open http://localhost:8000/admin/ (Flower, the live Celery monitor, is at
-http://localhost:5555). Compose starts `db`, `redis`, `web`, and the Celery `worker`, `beat`
-and `flower`; see [Background tasks](#background-tasks). To fill a database for testing, run
+http://localhost:5555). Compose starts `postgres`, `redis`, `server`, and the Celery services `celery-worker`,
+`celery-beat` and `celery-flower`; see [Background tasks](#background-tasks). To fill a database for testing, run
 `python manage.py seed_mock_data`: it creates the wallet labels, locations (XTB, banks,
 wallets, safe, bonds account) and assets from the plan, plus made-up holdings, bonds, monthly
 snapshots, daily prices and FX rates (a seeded random walk) for the last 18 months, rebuilds
@@ -30,7 +30,7 @@ Start only the database and Redis in Docker and run Django on the host:
 
 ```sh
 cp .env.example .env
-docker compose up -d db redis
+docker compose up -d postgres redis
 uv sync
 uv run python manage.py migrate
 uv run python manage.py createsuperuser
@@ -149,9 +149,9 @@ price source with prices entered by hand.
 [Celery](https://docs.celeryq.dev/) runs the sync jobs in the background, with Redis as the
 broker. In Docker Compose:
 
-- `worker` runs the tasks;
-- `beat` sends periodic tasks on time, reading the schedules from the database;
-- `flower` shows workers and tasks live at http://localhost:5555.
+- `celery-worker` runs the tasks;
+- `celery-beat` sends periodic tasks on time, reading the schedules from the database;
+- `celery-flower` shows workers and tasks live at http://localhost:5555.
 
 | Task | Runs | Does |
 | --- | --- | --- |
@@ -167,14 +167,14 @@ without a restart.
 
 To run a task now, open its row menu (or the task page) and click **Run now**; the selected-rows
 action "Run selected tasks" does the same for several. It goes to the worker, so it needs the
-`worker` container running.
+`celery-worker` container running.
 
 Every run is stored under **Celery Results > Task results** with its status, worker and
 times, and its **Output**: everything the command printed plus the log records written while it
 ran (warnings such as retried API calls included). A failed run keeps the same output in its
 traceback. "Results and logs" next to a periodic task opens its runs. Results are kept for 90
 days (`CELERY_RESULT_EXPIRES`); the built-in `celery.backend_cleanup` task removes older ones.
-The worker's own log (`docker compose logs -f worker`) shows the same output.
+The worker's own log (`docker compose logs -f celery-worker`) shows the same output.
 
 `django-celery-beat` 2.9.0 still caps Django below 6.1, so `pyproject.toml` overrides that cap
 (`[tool.uv] override-dependencies`); its main branch already supports 6.1. Remove the override
@@ -287,7 +287,7 @@ top-level `tests/<app>/`.
 uv run ruff check .
 uv run ruff format .
 uv run ty check
-uv run pytest          # needs the database from `docker compose up -d db`
+uv run pytest          # needs the database from `docker compose up -d postgres`
 uv run pytest --cov    # with branch coverage; fails below 90%
 ```
 
@@ -303,7 +303,7 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `SECRET_KEY` | required | Long random string in production |
-| `DATABASE_URL` | required | e.g. `postgres://user:pass@db:5432/invest_tracker` |
+| `DATABASE_URL` | required | e.g. `postgres://user:pass@postgres:5432/invest_tracker` |
 | `DEBUG` | `False` | |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
 | `CSRF_TRUSTED_ORIGINS` | empty | e.g. `https://invest.example.com` |
