@@ -1,7 +1,7 @@
 """Choices and fixed values shared by the portfolio models, admin and services."""
 
 from decimal import Decimal
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from django.db import models
 
@@ -55,45 +55,46 @@ class LocationKind(models.TextChoices):
     OTHER = "other", "Other"
 
 
-class AssetTypeDefaults(TypedDict, total=False):
-    """Asset fields filled in for a type when the form leaves them blank."""
+class AssetTypeDefaults(TypedDict):
+    """Asset fields filled in for a type when the form leaves them blank.
+
+    A TypedDict rather than a pydantic model on purpose: it is a partial set of `Asset`
+    field values that `Asset.apply_type_defaults` sets by name and the asset form script
+    reads as JSON, so a plain mapping is what every caller needs.
+    """
 
     price_source: PriceSource
-    source_symbol: str
     unit: Unit
-    price_unit: Unit
-    quote_currency: str
+    source_symbol: NotRequired[str]
+    price_unit: NotRequired[Unit]
+    quote_currency: NotRequired[str]
 
 
 # Defaults applied in `Asset.clean` when the form leaves a field blank, so adding an asset
 # needs only a name, a type and usually a symbol.
 ASSET_TYPE_DEFAULTS: dict[str, AssetTypeDefaults] = {
-    AssetType.STOCK: {"price_source": PriceSource.YAHOO, "unit": Unit.SHARE},
-    AssetType.ETF: {"price_source": PriceSource.YAHOO, "unit": Unit.SHARE},
-    AssetType.CRYPTO: {
-        "price_source": PriceSource.COINGECKO,
-        "unit": Unit.COIN,
-        "quote_currency": "PLN",
-    },
-    AssetType.GOLD: {
-        "price_source": PriceSource.NBP_GOLD,
-        "unit": Unit.GRAM,
-        "price_unit": Unit.GRAM,
-        "quote_currency": "PLN",
-    },
-    AssetType.SILVER: {
-        "price_source": PriceSource.YAHOO,
-        "source_symbol": "SI=F",
-        "unit": Unit.TROY_OUNCE,
-        "price_unit": Unit.TROY_OUNCE,
-        "quote_currency": "USD",
-    },
-    AssetType.CURRENCY: {"price_source": PriceSource.NBP_FX, "unit": Unit.CURRENCY_UNIT},
-    AssetType.BOND: {
-        "price_source": PriceSource.BOND_FORMULA,
-        "unit": Unit.BOND,
-        "quote_currency": "PLN",
-    },
+    AssetType.STOCK: AssetTypeDefaults(price_source=PriceSource.YAHOO, unit=Unit.SHARE),
+    AssetType.ETF: AssetTypeDefaults(price_source=PriceSource.YAHOO, unit=Unit.SHARE),
+    AssetType.CRYPTO: AssetTypeDefaults(
+        price_source=PriceSource.COINGECKO, unit=Unit.COIN, quote_currency="PLN"
+    ),
+    AssetType.GOLD: AssetTypeDefaults(
+        price_source=PriceSource.NBP_GOLD,
+        unit=Unit.GRAM,
+        price_unit=Unit.GRAM,
+        quote_currency="PLN",
+    ),
+    AssetType.SILVER: AssetTypeDefaults(
+        price_source=PriceSource.YAHOO,
+        source_symbol="SI=F",
+        unit=Unit.TROY_OUNCE,
+        price_unit=Unit.TROY_OUNCE,
+        quote_currency="USD",
+    ),
+    AssetType.CURRENCY: AssetTypeDefaults(price_source=PriceSource.NBP_FX, unit=Unit.CURRENCY_UNIT),
+    AssetType.BOND: AssetTypeDefaults(
+        price_source=PriceSource.BOND_FORMULA, unit=Unit.BOND, quote_currency="PLN"
+    ),
 }
 
 # Price sources and units that make sense for each asset type. The admin form offers only

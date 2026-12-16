@@ -20,6 +20,7 @@ from django.core.management import CommandError
 from django.core.management.base import CommandParser
 from django.db import transaction
 
+from backup.schemas import AssetRecord, BondSeriesRecord, WalletLabelRecord
 from bonds.constants import BondType
 from bonds.models import BondSeries, InflationReading
 from bonds.utils import add_months
@@ -38,11 +39,11 @@ SNAPSHOT_NOTE = "Mock data"
 BULK_BATCH_SIZE = 2000
 
 # Planned portfolio, also created with --no-history.
-WALLET_LABELS: list[dict[str, Any]] = [
-    {"name": "passive", "color": "#2563eb", "sort_order": 1},
-    {"name": "aggressive", "color": "#dc2626", "sort_order": 2},
-    {"name": "cushion", "color": "#16a34a", "sort_order": 3},
-    {"name": "free flow", "color": "#ca8a04", "sort_order": 4},
+WALLET_LABELS: list[WalletLabelRecord] = [
+    WalletLabelRecord(name="passive", color="#2563eb", sort_order=1),
+    WalletLabelRecord(name="aggressive", color="#dc2626", sort_order=2),
+    WalletLabelRecord(name="cushion", color="#16a34a", sort_order=3),
+    WalletLabelRecord(name="free flow", color="#ca8a04", sort_order=4),
 ]
 LOCATIONS: dict[str, LocationKind] = {"XTB": LocationKind.BROKER}
 
@@ -60,76 +61,79 @@ MOCK_LOCATIONS: dict[str, LocationKind] = {
 KRUGERRAND = "Krugerrand 1 oz"
 STABLECOIN = "USD Coin"
 # Blank fields are filled from ASSET_TYPE_DEFAULTS by Asset.full_clean().
-ASSETS: list[dict[str, Any]] = [
-    {
-        "name": "Take-Two Interactive",
-        "asset_type": AssetType.STOCK,
-        "source_symbol": "TTWO",
-        "quote_currency": "USD",
-    },
-    {
-        "name": "Nvidia",
-        "asset_type": AssetType.STOCK,
-        "source_symbol": "NVDA",
-        "quote_currency": "USD",
-    },
-    {
-        "name": "CD Projekt",
-        "asset_type": AssetType.STOCK,
-        "source_symbol": "CDR.WA",
-        "quote_currency": "PLN",
-    },
-    {
-        "name": "iShares Core MSCI World",
-        "asset_type": AssetType.ETF,
-        "source_symbol": "IWDA.L",
-        "quote_currency": "USD",
-    },
-    {
-        "name": "Vanguard FTSE All-World",
-        "asset_type": AssetType.ETF,
-        "source_symbol": "VWRA.L",
-        "quote_currency": "USD",
-    },
-    {"name": "Bitcoin", "asset_type": AssetType.CRYPTO, "source_symbol": "bitcoin"},
-    {"name": "Ethereum", "asset_type": AssetType.CRYPTO, "source_symbol": "ethereum"},
-    {"name": STABLECOIN, "asset_type": AssetType.CRYPTO, "source_symbol": "usd-coin"},
-    {"name": "Gold (gram)", "asset_type": AssetType.GOLD},
-    {"name": "Silver (troy oz)", "asset_type": AssetType.SILVER},
-    {"name": "Cash PLN", "asset_type": AssetType.CURRENCY, "quote_currency": "PLN"},
-    {"name": "Cash EUR", "asset_type": AssetType.CURRENCY, "quote_currency": "EUR"},
-    {"name": "Cash USD", "asset_type": AssetType.CURRENCY, "quote_currency": "USD"},
-    {"name": "Cash GBP", "asset_type": AssetType.CURRENCY, "quote_currency": "GBP"},
+ASSETS: list[AssetRecord] = [
+    AssetRecord(
+        name="Take-Two Interactive",
+        asset_type=AssetType.STOCK,
+        source_symbol="TTWO",
+        quote_currency="USD",
+    ),
+    AssetRecord(
+        name="Nvidia", asset_type=AssetType.STOCK, source_symbol="NVDA", quote_currency="USD"
+    ),
+    AssetRecord(
+        name="CD Projekt", asset_type=AssetType.STOCK, source_symbol="CDR.WA", quote_currency="PLN"
+    ),
+    AssetRecord(
+        name="iShares Core MSCI World",
+        asset_type=AssetType.ETF,
+        source_symbol="IWDA.L",
+        quote_currency="USD",
+    ),
+    AssetRecord(
+        name="Vanguard FTSE All-World",
+        asset_type=AssetType.ETF,
+        source_symbol="VWRA.L",
+        quote_currency="USD",
+    ),
+    AssetRecord(name="Bitcoin", asset_type=AssetType.CRYPTO, source_symbol="bitcoin"),
+    AssetRecord(name="Ethereum", asset_type=AssetType.CRYPTO, source_symbol="ethereum"),
+    AssetRecord(name=STABLECOIN, asset_type=AssetType.CRYPTO, source_symbol="usd-coin"),
+    AssetRecord(name="Gold (gram)", asset_type=AssetType.GOLD),
+    AssetRecord(name="Silver (troy oz)", asset_type=AssetType.SILVER),
+    AssetRecord(name="Cash PLN", asset_type=AssetType.CURRENCY, quote_currency="PLN"),
+    AssetRecord(name="Cash EUR", asset_type=AssetType.CURRENCY, quote_currency="EUR"),
+    AssetRecord(name="Cash USD", asset_type=AssetType.CURRENCY, quote_currency="USD"),
+    AssetRecord(name="Cash GBP", asset_type=AssetType.CURRENCY, quote_currency="GBP"),
 ]
-MOCK_ASSETS: list[dict[str, Any]] = [
-    {
-        "name": KRUGERRAND,
-        "asset_type": AssetType.GOLD,
-        "unit": Unit.PIECE,
-        "fine_weight": Decimal(1),
-        "fine_weight_unit": Unit.TROY_OUNCE,
-        "premium_percent": Decimal(4),
-    },
-    {"name": "EDO0335", "asset_type": AssetType.BOND},
-    {"name": "TOS0728", "asset_type": AssetType.BOND},
+MOCK_ASSETS: list[AssetRecord] = [
+    AssetRecord(
+        name=KRUGERRAND,
+        asset_type=AssetType.GOLD,
+        unit=Unit.PIECE,
+        fine_weight=Decimal(1),
+        fine_weight_unit=Unit.TROY_OUNCE,
+        premium_percent=Decimal(4),
+    ),
+    AssetRecord(
+        name="EDO0335",
+        asset_type=AssetType.BOND,
+        bond_series=BondSeriesRecord(
+            bond_type=BondType.EDO,
+            series_code="EDO0335",
+            purchase_date=dt.date(2025, 3, 14),
+            first_year_rate=Decimal("6.25"),
+            margin=Decimal("2.00"),
+            early_redemption_fee=Decimal("2.00"),
+        ),
+    ),
+    AssetRecord(
+        name="TOS0728",
+        asset_type=AssetType.BOND,
+        bond_series=BondSeriesRecord(
+            bond_type=BondType.TOS,
+            series_code="TOS0728",
+            purchase_date=dt.date(2025, 7, 10),
+            first_year_rate=Decimal("5.65"),
+            early_redemption_fee=Decimal("0.70"),
+        ),
+    ),
 ]
-
-BOND_SERIES: dict[str, dict[str, Any]] = {
-    "EDO0335": {
-        "bond_type": BondType.EDO,
-        "series_code": "EDO0335",
-        "purchase_date": dt.date(2025, 3, 14),
-        "first_year_rate": Decimal("6.25"),
-        "margin": Decimal("2.00"),
-        "early_redemption_fee": Decimal("2.00"),
-    },
-    "TOS0728": {
-        "bond_type": BondType.TOS,
-        "series_code": "TOS0728",
-        "purchase_date": dt.date(2025, 7, 10),
-        "first_year_rate": Decimal("5.65"),
-        "early_redemption_fee": Decimal("0.70"),
-    },
+# Bonds are held from their purchase date on.
+BOND_PURCHASE_DATES: dict[str, dt.date] = {
+    record.name: record.bond_series.purchase_date
+    for record in MOCK_ASSETS
+    if record.bond_series is not None
 }
 
 # CPI y/y from this month on; EDO interest needs readings back to before its purchase.
@@ -232,22 +236,28 @@ def month_starts(start: dt.date, end: dt.date) -> Iterator[dt.date]:
 
 
 def create_rows(
-    labels: list[dict[str, Any]],
+    labels: list[WalletLabelRecord],
     locations: dict[str, LocationKind],
-    assets: list[dict[str, Any]],
+    assets: list[AssetRecord],
 ) -> int:
-    """Create the wallet labels, locations and assets missing by name; return how many."""
+    """Create the wallet labels, locations and assets missing by name; return how many.
+
+    Only fields set on a record are passed on, so the rest keep the model defaults and blank
+    asset fields are filled from ASSET_TYPE_DEFAULTS by `Asset.full_clean()`.
+    """
     created = 0
-    for values in labels:
-        _, is_new = WalletLabel.objects.get_or_create(name=values["name"], defaults=values)
+    for label in labels:
+        _, is_new = WalletLabel.objects.get_or_create(
+            name=label.name, defaults=label.model_dump(exclude_unset=True)
+        )
         created += is_new
     for name, kind in locations.items():
         _, is_new = Location.objects.get_or_create(name=name, defaults={"kind": kind})
         created += is_new
-    for values in assets:
-        if Asset.objects.filter(name=values["name"]).exists():
+    for record in assets:
+        if Asset.objects.filter(name=record.name).exists():
             continue
-        asset = Asset(**values)
+        asset = Asset(**record.model_dump(exclude_unset=True, exclude={"bond_series"}))
         asset.full_clean()
         asset.save()
         created += 1
@@ -312,11 +322,13 @@ class Command(CommandMessagesMixin):
         for label in WalletLabel.objects.filter(name__in=TARGET_SHARES, target_share=None):
             label.target_share = Decimal(TARGET_SHARES[label.name])
             label.save(update_fields=["target_share", "updated_at"])
-        for name, terms in BOND_SERIES.items():
-            asset = Asset.objects.get(name=name)
+        for record in MOCK_ASSETS:
+            if record.bond_series is None:
+                continue
+            asset = Asset.objects.get(name=record.name)
             if BondSeries.objects.filter(asset=asset).exists():
                 continue
-            series = BondSeries(asset=asset, **terms)
+            series = BondSeries(asset=asset, **record.bond_series.model_dump(exclude_unset=True))
             series.full_clean()
             series.save()
 
@@ -411,8 +423,8 @@ class Command(CommandMessagesMixin):
     def quantity(self, plan: HoldingPlan, number: int, day: dt.date) -> Decimal:
         """Quantity of a planned holding in snapshot `number`, taken on `day`."""
         quantity = plan.quantity + plan.monthly_change * number
-        if bond := BOND_SERIES.get(plan.asset):
-            return quantity if day >= bond["purchase_date"] else Decimal(0)
+        if purchased_on := BOND_PURCHASE_DATES.get(plan.asset):
+            return quantity if day >= purchased_on else Decimal(0)
         if plan.asset == "CD Projekt" and number >= CD_PROJEKT_SOLD_AT:
             return Decimal(0)
         if plan.asset == "Ethereum" and number >= ETHEREUM_EXTRA_BUY[0]:
