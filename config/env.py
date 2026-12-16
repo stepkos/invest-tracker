@@ -26,7 +26,7 @@ class AppSettings(BaseSettings):
 
     secret_key: SecretStr = Field(description="Django SECRET_KEY; long and random in production.")
     database_url: str = Field(
-        description="Database URL, e.g. postgres://user:pass@db:5432/invest_tracker.",
+        description="Database URL, e.g. postgres://user:pass@postgres:5432/invest_tracker.",
     )
     debug: bool = Field(
         default=False,
