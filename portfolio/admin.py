@@ -9,11 +9,12 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Model, QuerySet
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.urls import URLPattern, path, reverse
-from unfold.admin import ModelAdmin, TabularInline
+from unfold.admin import TabularInline
 from unfold.decorators import display
 
 from bonds.admin import BondSeriesInline
 from bonds.models import BondSeries
+from core.admin import ImportExportAdmin
 from portfolio.constants import (
     ASSET_TYPE_DEFAULTS,
     ASSET_TYPE_PRICE_SOURCES,
@@ -32,20 +33,29 @@ from portfolio.constants import (
 )
 from portfolio.forms import AssetAdminForm
 from portfolio.models import Asset, Holding, Location, Snapshot, SnapshotLine, WalletLabel
+from portfolio.resources import (
+    AssetResource,
+    HoldingResource,
+    LocationResource,
+    SnapshotLineResource,
+    WalletLabelResource,
+)
 from portfolio.services import latest_snapshot, prefill_lines
 from pricing.repositories.symbol_search import search_symbols, yahoo_currency
 from valuation.mixins import RebuildValuationsMixin
 
 
 @admin.register(WalletLabel)
-class WalletLabelAdmin(ModelAdmin):
+class WalletLabelAdmin(ImportExportAdmin):
+    resource_classes = (WalletLabelResource,)
     list_display = ("name", "color", "target_share", "sort_order")
     list_editable = ("sort_order",)
     search_fields = ("name",)
 
 
 @admin.register(Location)
-class LocationAdmin(ModelAdmin):
+class LocationAdmin(ImportExportAdmin):
+    resource_classes = (LocationResource,)
     list_display = ("name", "kind")
     list_filter = ("kind",)
     search_fields = ("name",)
@@ -91,7 +101,8 @@ def asset_form_config(search_url: str, currency_url: str) -> dict[str, Any]:
 
 
 @admin.register(Asset)
-class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
+class AssetAdmin(RebuildValuationsMixin, ImportExportAdmin):
+    resource_classes = (AssetResource,)
     # Fields that change how a quantity or price turns into PLN.
     valuation_fields = frozenset(
         {
@@ -218,7 +229,8 @@ class AssetAdmin(RebuildValuationsMixin, ModelAdmin):
 
 
 @admin.register(Holding)
-class HoldingAdmin(ModelAdmin):
+class HoldingAdmin(ImportExportAdmin):
+    resource_classes = (HoldingResource,)
     list_display = ("asset", "wallet_label", "location", "note")
     list_filter = ("wallet_label", "location", "asset__asset_type")
     list_select_related = ("asset", "wallet_label", "location")
@@ -238,7 +250,9 @@ class SnapshotLineInline(TabularInline):
 
 
 @admin.register(Snapshot)
-class SnapshotAdmin(RebuildValuationsMixin, ModelAdmin):
+class SnapshotAdmin(RebuildValuationsMixin, ImportExportAdmin):
+    """Snapshots with their lines inline. Import and export work on lines, see below."""
+
     valuation_date_field = "taken_on"
     list_display = ("taken_on", "line_count", "note")
     date_hierarchy = "taken_on"
@@ -276,3 +290,25 @@ class SnapshotAdmin(RebuildValuationsMixin, ModelAdmin):
                 "holdings to 0 and add new ones at the bottom.",
             )
         return super().add_view(request, form_url, extra_context)
+
+
+@admin.register(SnapshotLine)
+class SnapshotLineAdmin(RebuildValuationsMixin, ImportExportAdmin):
+    """Every snapshot line in one list, filterable by snapshot.
+
+    Mainly for spreadsheets: export a snapshot's lines (filter by it first), edit the
+    quantities, import them back. A new date in the snapshot column creates that snapshot.
+    """
+
+    resource_classes = (SnapshotLineResource,)
+    list_display = ("snapshot", "holding", "quantity")
+    list_filter = ("snapshot", "holding__wallet_label", "holding__location")
+    list_select_related = (
+        "snapshot",
+        "holding__asset",
+        "holding__wallet_label",
+        "holding__location",
+    )
+    search_fields = ("holding__asset__name", "holding__asset__source_symbol")
+    autocomplete_fields = ("holding",)
+    ordering = ("-snapshot__taken_on", "holding__asset__name")

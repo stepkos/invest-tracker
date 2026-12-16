@@ -4,6 +4,8 @@ from django.templatetags.static import static
 from django.urls import path
 from django.views.generic import RedirectView
 
+from backup.views import BackupView
+
 
 def health(request: HttpRequest) -> JsonResponse:
     """Liveness probe used by Docker and Coolify."""
@@ -19,5 +21,10 @@ urlpatterns = [
     path("", RedirectView.as_view(pattern_name="admin:index", permanent=False)),
     path("health/", health, name="health"),
     path("favicon.ico", favicon, name="favicon"),
+    path(
+        "admin/backup/",
+        admin.site.admin_view(BackupView.as_view(admin_site=admin.site)),
+        name="backup",
+    ),
     path("admin/", admin.site.urls),
 ]

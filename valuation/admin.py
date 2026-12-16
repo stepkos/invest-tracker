@@ -1,14 +1,16 @@
-"""Read-only Unfold admin for daily valuations; rows are rebuilt, never edited."""
+"""Read-only Unfold admin for daily valuations: rebuilt, never edited, can be exported."""
 
 from django.contrib import admin
 from django.http import HttpRequest
-from unfold.admin import ModelAdmin
 
+from core.admin import ExportAdmin
 from valuation.models import DailyValuation
+from valuation.resources import DailyValuationResource
 
 
 @admin.register(DailyValuation)
-class DailyValuationAdmin(ModelAdmin):
+class DailyValuationAdmin(ExportAdmin):
+    resource_classes = (DailyValuationResource,)
     list_display = (
         "date",
         "holding",
