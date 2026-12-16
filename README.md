@@ -16,9 +16,13 @@ docker compose exec web python manage.py createsuperuser
 
 Open http://localhost:8000/admin/ (Flower, the live Celery monitor, is at
 http://localhost:5555). Compose starts `db`, `redis`, `web`, and the Celery `worker`, `beat`
-and `flower`; see [Background tasks](#background-tasks). To start with the wallet labels, the XTB location and the
-assets from the plan, run `python manage.py seed_starter_data` (safe to repeat; it never
-overwrites rows you edited).
+and `flower`; see [Background tasks](#background-tasks). To fill a database for testing, run
+`python manage.py seed_mock_data`: it creates the wallet labels, locations (XTB, banks,
+wallets, safe, bonds account) and assets from the plan, plus made-up holdings, bonds, monthly
+snapshots, daily prices and FX rates (a seeded random walk) for the last 18 months, rebuilds
+the daily values and creates an `admin`/`admin` superuser. It is safe to repeat and never
+overwrites rows you edited; `--months` and `--seed` change the history length and the
+prices, and `--no-history` creates only the wallet labels, the XTB location and the assets.
 
 ## Run locally
 
