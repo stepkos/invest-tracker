@@ -84,7 +84,7 @@ uv run python manage.py fetch_prices --from 2026-01-01        # refetch everythi
 uv run python manage.py fetch_prices --source yahoo --to 2026-06-30
 ```
 
-Tests never call the APIs: `tests/pricing/data/` holds recorded responses replayed with respx,
+Tests never call the APIs: `tests/modules/pricing/data/` holds recorded responses replayed with respx,
 and yfinance is replaced at the `Ticker` boundary.
 
 ## Valuation
@@ -117,7 +117,7 @@ A partial rebuild also covers any days missing since the last stored valuation.
 
 ## Treasury bonds (EDO, TOS)
 
-A bond asset (type "Treasury bond") is priced per bond by `bonds/services/formula.py`; its
+A bond asset (type "Treasury bond") is priced per bond by `modules/bonds/services/formula.py`; its
 quantity in snapshots is the number of bonds. Add the asset in the admin and fill in the bond
 terms on the same page: type, series (e.g. `EDO1236`), purchase day, first-year rate, margin
 (EDO only) and the early-redemption fee per bond (blank = current fee: EDO 3.00, TOS 1.00 PLN;
@@ -196,8 +196,8 @@ last day that has daily values:
 
 Everything is read from `DailyValuation`, so the page costs a handful of queries however long
 the history is. Snapshot changes show up in the change figure as well, since deposits are not
-tracked yet. The data is built in `dashboard/services.py` and passed to
-`templates/admin/index.html` by Unfold's `DASHBOARD_CALLBACK` (`dashboard.views.dashboard_callback`).
+tracked yet. The data is built in `modules/dashboard/services.py` and passed to
+`templates/admin/index.html` by Unfold's `DASHBOARD_CALLBACK` (`modules.dashboard.views.dashboard_callback`).
 
 ### Sidebar
 
@@ -210,7 +210,7 @@ lines, prices / FX / CPI, the four schedule kinds, task / group results, labels 
 users / groups). Links follow model
 permissions, and `Ctrl+K` searches pages and records.
 
-Badges (`dashboard/badges.py`) show only when something needs a look:
+Badges (`modules/dashboard/badges.py`) show only when something needs a look:
 
 | Link | Badge |
 | --- | --- |
@@ -252,34 +252,34 @@ Export follows the list's filters. Columns name related rows (`asset` = asset na
 `snapshot` = snapshot date) and an import shows a preview before saving, then rebuilds daily
 values. To fill a snapshot in a spreadsheet, export **Snapshot lines** filtered by the last
 snapshot, change the date and quantities, and import it: a new date creates the snapshot.
-Resources live in `<app>/resources.py`; admins extend `core.admin.ImportExportAdmin` (or
+Resources live in `modules/<app>/resources.py`; admins extend `modules.core.admin.ImportExportAdmin` (or
 `ExportAdmin`).
 
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `scheduling`, `backup`) sit at the repository root next to
-`config`. Inside an app, each kind of code has its own module:
+Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `scheduling`, `backup`) live in the
+`modules/` package (imported as `modules.<app>`, app labels stay `<app>`), next to `config`. Inside an app, each kind of code has its own module:
 
 | Module | Holds |
 | --- | --- |
-| `models.py` | Django models only; they extend `core.models.BaseModel` (UUID `id`, `created_at`, `updated_at`) |
+| `models.py` | Django models only; they extend `modules.core.models.BaseModel` (UUID `id`, `created_at`, `updated_at`) |
 | `querysets.py` | Reusable filters and aggregates, e.g. `Asset.objects.active().priced_by(source)` |
 | `constants.py` | Enums (`TextChoices`), defaults maps and other fixed values |
-| `schemas.py` | Business models that are not stored in the database: pydantic schemas extending `core.schemas.BaseSchema` (or `BaseFrozenSchema` for immutable values), never pydantic's `BaseModel` directly, so they don't read like Django models; a `TypedDict` only where a caller needs a plain dict (form initial data, partial field maps). Build constants from instances, e.g. `DefaultPeriodicTask(...)`, never untyped dict literals |
-| `utils.py` | Casts and formatting; shared ones live in `core/utils.py` |
-| `services/` or `services.py` | Use cases that combine the above, e.g. `pricing/services/fetch_prices.py` |
-| `tasks.py` | Celery tasks; thin wrappers that run a management command via `scheduling.utils.run_command` |
+| `schemas.py` | Business models that are not stored in the database: pydantic schemas extending `modules.core.schemas.BaseSchema` (or `BaseFrozenSchema` for immutable values), never pydantic's `BaseModel` directly, so they don't read like Django models; a `TypedDict` only where a caller needs a plain dict (form initial data, partial field maps). Build constants from instances, e.g. `DefaultPeriodicTask(...)`, never untyped dict literals |
+| `utils.py` | Casts and formatting; shared ones live in `modules/core/utils.py` |
+| `services/` or `services.py` | Use cases that combine the above, e.g. `modules/pricing/services/fetch_prices.py` |
+| `tasks.py` | Celery tasks; thin wrappers that run a management command via `modules.scheduling.utils.run_command` |
 | `repositories/` | Clients of external APIs that return schemas and never touch the database |
 | `resources.py` | Spreadsheet import/export columns (django-import-export) of the app's admin lists |
 
 `config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
 module-level clients. Logging is set up by `config/logging.py` from `[tool.logging]` in
 `pyproject.toml` (level, format, per-logger levels; `LOG_LEVEL` overrides the level), and modules get
-loggers with `config.logging.get_logger(__name__)`. The current time comes only from `core.utils` (`get_local_datetime()`,
+loggers with `config.logging.get_logger(__name__)`. The current time comes only from `modules.core.utils` (`get_local_datetime()`,
 `get_local_date()`, `get_local_time()` in Europe/Warsaw, `get_utc_date()`), never from
 `timezone.now()` or `date.today()`, and tests freeze that one clock with the `frozen_now` fixture. Management
-commands extend `core.commands.CommandMessagesMixin` for styled output. Tests live in the
-top-level `tests/<app>/`.
+commands extend `modules.core.commands.CommandMessagesMixin` for styled output. Tests live in the
+top-level `tests/modules/<app>/` (mirroring `modules/`).
 
 ## Checks
 

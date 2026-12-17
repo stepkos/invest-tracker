@@ -75,7 +75,7 @@ filterwarnings = ["ignore:No directory at:UserWarning"]
 
 [tool.coverage.run]
 branch = true
-source = ["backup", "bonds", "config", "core", "dashboard", "portfolio", "pricing", "scheduling", "valuation"]
+source = ["config", "modules"]
 omit = ["*/migrations/*", "config/asgi.py", "config/wsgi.py"]
 
 [tool.coverage.report]

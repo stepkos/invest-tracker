@@ -11,7 +11,7 @@ from pathlib import Path
 
 from pydantic import Field
 
-from core.schemas import BaseFrozenSchema
+from modules.core.schemas import BaseFrozenSchema
 
 PYPROJECT_PATH = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
