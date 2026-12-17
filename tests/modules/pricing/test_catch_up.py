@@ -99,7 +99,7 @@ def catch_up(*args: str) -> str:
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures("frozen_now")
-def test_off_by_default(queue: MagicMock) -> None:
+def test_off_in_tests(queue: MagicMock) -> None:
     assert catch_up() == "Price catch-up: off (FETCH_PRICES_ON_STARTUP).\n"
     queue.assert_not_called()
 
