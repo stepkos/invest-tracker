@@ -65,7 +65,7 @@ class AppSettings(BaseSettings):
         default=False,
         description=(
             "Queue fetch_prices when the server starts and the last daily sync was missed; "
-            "Docker Compose turns it on, CI and tests leave it off."
+            "off by default everywhere; set True to turn it on."
         ),
     )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] | None = Field(

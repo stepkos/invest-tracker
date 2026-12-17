@@ -9,7 +9,7 @@ x-app: &app
     DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@postgres:5432/${POSTGRES_DB:-invest_tracker}
     CELERY_BROKER_URL: redis://redis:6379/0
     FLOWER_URL: ${FLOWER_URL:-http://localhost:5555}
-    FETCH_PRICES_ON_STARTUP: ${FETCH_PRICES_ON_STARTUP:-True}
+    FETCH_PRICES_ON_STARTUP: ${FETCH_PRICES_ON_STARTUP:-False}
 
 # celery-worker, celery-beat and celery-flower wait until server has run the migrations.
 x-celery: &celery

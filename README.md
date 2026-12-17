@@ -179,8 +179,8 @@ action "Run selected tasks" does the same for several. It goes to the worker, so
 missed, e.g. the app was down at 22:30. Prices count as current when the newest fetched
 price or FX rate is from today once the sync time has passed, otherwise from yesterday
 (Friday on weekends). The sync time is read from the "Daily price sync" crontab, so an
-edit in the admin moves it too. It is on only when `FETCH_PRICES_ON_STARTUP` is set
-(Docker Compose does; CI and tests don't); `--force` checks regardless.
+edit in the admin moves it too. It is off by default; set `FETCH_PRICES_ON_STARTUP=True`
+(e.g. in `.env` or the deployment's variables) to turn it on. `--force` checks regardless.
 
 Every run is stored under **Celery Results > Task results** with its status, worker and
 times, and its **Output**: everything the command printed plus the log records written while it
@@ -326,5 +326,5 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
 | `FLOWER_URL` | empty | Sidebar link to Flower; Docker Compose sets `http://localhost:5555` |
-| `FETCH_PRICES_ON_STARTUP` | `False` | Queue a missed daily price sync when the server starts; Docker Compose sets `True` |
+| `FETCH_PRICES_ON_STARTUP` | `False` | Queue a missed daily price sync when the server container starts |
 | `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |
