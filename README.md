@@ -99,10 +99,15 @@ quantity (from the latest snapshot on or before the day, in the price unit: oz <
 ```
 
 rounded to grosze. Cash is priced at 1 in its own currency. Weekends and holidays reuse the
-last close and rate; `price_date` shows which day a price came from. A holding missing from
-a snapshot (or at zero) has no row from that snapshot on. When a price or rate is not
-available yet, the row is kept with an empty value and the rebuild reports the gap. Treasury
-bonds are priced by a formula (below) instead of a fetched price.
+last close and rate; `price_date` and `fx_rate_date` show which day they came from. A holding
+missing from a snapshot (or at zero) has no row from that snapshot on. When a price or rate
+is not available yet, the row is kept with an empty value and the rebuild reports the gap.
+Treasury bonds are priced by a formula (below) instead of a fetched price.
+
+A reused price or rate older than its limit (`STALE_PRICE_DAYS` in
+`modules/valuation/constants.py`: 7 days for Yahoo and NBP, 2 for CoinGecko; none for manual
+prices) is stale: the rebuild prints one warning per asset price and per currency rate, and
+the dashboard and the sidebar badges point it out.
 
 Values are stored per holding and day in `DailyValuation`, so the history chart is one query.
 They are rebuilt:
@@ -169,6 +174,14 @@ To run a task now, open its row menu (or the task page) and click **Run now**; t
 action "Run selected tasks" does the same for several. It goes to the worker, so it needs the
 `celery-worker` container running.
 
+**Catch-up on start.** When the server container starts (after `migrate`),
+`python manage.py catch_up_prices` queues `pricing.fetch_prices` if the daily sync was
+missed, e.g. the app was down at 22:30. Prices count as current when the newest fetched
+price or FX rate is from today once the sync time has passed, otherwise from yesterday
+(Friday on weekends). The sync time is read from the "Daily price sync" crontab, so an
+edit in the admin moves it too. It is off by default; set `FETCH_PRICES_ON_STARTUP=True`
+(e.g. in `.env` or the deployment's variables) to turn it on. `--force` checks regardless.
+
 Every run is stored under **Celery Results > Task results** with its status, worker and
 times, and its **Output**: everything the command printed plus the log records written while it
 ran (warnings such as retried API calls included). A failed run keeps the same output in its
@@ -216,6 +229,8 @@ Badges (`modules/dashboard/badges.py`) show only when something needs a look:
 | --- | --- |
 | Snapshots | days since the last snapshot, once it is over 90 days old |
 | Daily values | holdings without a value on the last valued day |
+| Prices | assets valued with a stale price on the last valued day (older than 7 days for Yahoo and NBP, 2 for CoinGecko) |
+| FX rates | currencies whose NBP rate is older than 7 days on the last valued day |
 | Inflation (CPI) | `due` when EDO bonds are held and the reading this month's interest periods need is missing |
 | Task results | Celery runs that failed in the last 7 days |
 
@@ -311,4 +326,5 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
 | `FLOWER_URL` | empty | Sidebar link to Flower; Docker Compose sets `http://localhost:5555` |
+| `FETCH_PRICES_ON_STARTUP` | `False` | Queue a missed daily price sync when the server container starts |
 | `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |

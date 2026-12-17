@@ -30,6 +30,8 @@ def test_settings(settings: Settings) -> None:
     }
     # The test client talks plain HTTP.
     settings.SECURE_SSL_REDIRECT = False
+    # Never queue a real price fetch, whatever .env says; catch-up tests turn it on.
+    settings.FETCH_PRICES_ON_STARTUP = False
 
 
 @pytest.fixture

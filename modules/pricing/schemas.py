@@ -53,3 +53,14 @@ class SymbolSuggestion(BaseFrozenSchema):
     symbol: str
     name: str
     detail: str = ""
+
+
+class CatchUpCheck(BaseFrozenSchema):
+    """Newest fetched day against the day the daily price sync should have covered."""
+
+    expected: dt.date
+    last_fetched: dt.date | None
+
+    @property
+    def is_behind(self) -> bool:
+        return self.last_fetched is None or self.last_fetched < self.expected
