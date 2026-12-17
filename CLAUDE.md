@@ -22,10 +22,10 @@ uv sync                                  # install, including the dev group
 uv add <pkg> / uv add --dev <pkg>        # never pip install into the project
 uv run ruff check . && uv run ruff format .
 uv run ty check
-uv run pytest                            # needs Postgres: docker compose up -d db
+uv run pytest                            # needs Postgres: docker compose up -d postgres
 uv run pytest --cov                      # branch coverage, fails below 90%
 uv run python manage.py makemigrations --check --dry-run
-docker compose up --build                # full local stack: db, redis, web, worker, beat, flower
+docker compose up --build                # full local stack: postgres, redis, server, celery-*
 ```
 
 Tests need `SECRET_KEY` and `DATABASE_URL` in the environment (see `.github/workflows/ci.yml`
@@ -34,30 +34,33 @@ pytest with coverage and a Docker build; keep all of them green.
 
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `scheduling`) sit at the
-repository root next to `config`; keep that flat layout (no `src/`). Inside an app each kind of
-code has its own module:
+Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `scheduling`, `backup`)
+live in the `modules/` package next to `config`. Import them as `modules.<app>`; app labels stay
+`<app>`. A new app goes in `modules/` too. Inside an app each kind of code has its own module:
 
 | Module | Holds |
 | --- | --- |
-| `models.py` | Django models only, all extending `core.models.BaseModel` |
-| `querysets.py` | Reusable filters and aggregates; attach with `core.models.queryset_manager()` |
+| `models.py` | Django models only, all extending `modules.core.models.BaseModel` |
+| `querysets.py` | Reusable filters and aggregates; attach with `modules.core.models.queryset_manager()` |
 | `constants.py` | `TextChoices` enums, defaults maps and other fixed values (never in `models.py`) |
-| `schemas.py` | Non-DB business models: pydantic (or `TypedDict`), only when one is really needed |
-| `utils.py` | Casts and formatting; shared ones go in `core/utils.py` |
+| `schemas.py` | Non-DB business models, only when one is really needed: pydantic classes extending `modules.core.schemas.BaseSchema` (or `BaseFrozenSchema` for immutable values), never pydantic's `BaseModel` directly; a `TypedDict` only where a caller needs a plain dict |
+| `utils.py` | Casts and formatting; shared ones go in `modules/core/utils.py` |
 | `services/` or `services.py` | Use cases that combine the above |
 | `repositories/` | External API clients; they return schemas and never touch the database |
-| `tasks.py` | Celery tasks: thin wrappers running a management command via `scheduling.utils.run_command` |
-| `management/commands/` | Commands extend `core.commands.CommandMessagesMixin` for output |
+| `tasks.py` | Celery tasks: thin wrappers running a management command via `modules.scheduling.utils.run_command` |
+| `resources.py` | Spreadsheet import/export columns (django-import-export) of the app's admin lists |
+| `management/commands/` | Commands extend `modules.core.commands.CommandMessagesMixin` for output |
 
-Persistence is the Django ORM only (no raw SQL, no other ORM).
+Persistence is the Django ORM only (no raw SQL, no other ORM). Constants that describe
+structured defaults are built from schema instances (e.g. `DefaultPeriodicTask(...)`), never
+untyped dict literals.
 
 ## Rules
 
 - **Time**: never call `timezone.now()`, `date.today()` or `datetime.now()`. Use
-  `core.utils.get_local_datetime()`, `get_local_date()`, `get_local_time()` (Europe/Warsaw)
+  `modules.core.utils.get_local_datetime()`, `get_local_date()`, `get_local_time()` (Europe/Warsaw)
   or `get_utc_date()`.
-- **Decimals**: money and quantities are `Decimal`; cast and round with `core.utils.to_decimal`
+- **Decimals**: money and quantities are `Decimal`; cast and round with `modules.core.utils.to_decimal`
   / `quantize` (half-up). Values in PLN are rounded to grosze.
 - **Logging**: `logger = get_logger(__name__)` from `config.logging`. Levels and per-logger
   overrides live in `[tool.logging]` in `pyproject.toml`; no ad hoc `logging.basicConfig`.
@@ -71,26 +74,26 @@ Persistence is the Django ORM only (no raw SQL, no other ORM).
 - **Naming**: functions, classes and variables in English.
 - **Migrations**: commit them with the model change; CI fails on missing ones.
 - **Celery**: periodic schedules live in the database (django-celery-beat); defaults are created
-  by data migrations in `scheduling/migrations/`. New jobs are a management command first, then
+  by data migrations in `modules/scheduling/migrations/`. New jobs are a management command first, then
   a task in the app's `tasks.py`.
 - **Docs**: when behavior, commands, settings or layout change, update `README.md` in the same
   change.
 
 ## Tests
 
-- One top-level `tests/` package mirroring the apps: `tests/<app>/` with `conftest.py`,
+- One top-level `tests/` package mirroring the code: `tests/modules/<app>/` (and `tests/config/`) with `conftest.py`,
   `factories.py` (factory-boy) and `data/*.json` for cases and recorded API responses.
 - Use hypothesis property tests for pure logic (formulas, valuation, casts).
 - Freeze time with the `frozen_now` fixture (`tests.helpers.NOW`); do not freeze it ad hoc.
 - Tests never call real APIs: replay recorded responses with respx; yfinance is faked at the
-  `Ticker` boundary (`tests/pricing/fakes.py`).
+  `Ticker` boundary (`tests/modules/pricing/fakes.py`).
 - Branch coverage must stay at or above 90%.
 
 ## Deployment
 
-`compose.yaml` is the local stack (with Flower and published ports). The server runs on
-Coolify from a separate `compose.coolify.yaml` (no Flower); keep the two in sync when adding
-services or environment variables.
+`compose.yaml` runs the whole stack: `postgres`, `redis`, `server` (Django) and
+`celery-worker`, `celery-beat`, `celery-flower`. Add new environment variables to its shared
+`x-app` environment block when the containers need them.
 
 ## Git and pull requests
 
