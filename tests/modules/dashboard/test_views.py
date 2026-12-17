@@ -58,9 +58,21 @@ def test_dashboard_highlights_stale_prices(
 
     content = admin_client.get(INDEX).content.decode()
 
-    assert "1 holding valued with an old price." in content
+    assert "1 holding valued with an old price or FX rate." in content
     assert "26 Nov 2026 · 8d old" in content
     assert "All priced on this day." not in content
+
+
+def test_dashboard_highlights_stale_fx_rates(
+    admin_client: Client, valued_holdings: dict[str, Holding]
+) -> None:
+    DailyValuation.objects.filter(holding=valued_holdings["etf"], date=LAST_DAY).update(
+        price_currency="USD", fx_rate_date=LAST_DAY - dt.timedelta(days=9)
+    )
+
+    content = admin_client.get(INDEX).content.decode()
+
+    assert "USD/PLN 25 Nov 2026 · 9d old" in content
 
 
 def test_unknown_period_falls_back_to_one_year(

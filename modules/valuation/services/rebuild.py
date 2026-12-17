@@ -20,16 +20,16 @@ from modules.core.utils import get_local_date
 from modules.portfolio.constants import AssetType, PriceSource
 from modules.portfolio.models import Holding, Snapshot, SnapshotLine
 from modules.pricing.models import FxRate, PricePoint
-from modules.valuation.constants import BULK_BATCH_SIZE, STALE_PRICE_DAYS
+from modules.valuation.constants import BULK_BATCH_SIZE, STALE_FX_RATE_DAYS, STALE_PRICE_DAYS
 from modules.valuation.models import DailyValuation
-from modules.valuation.schemas import MissingValue, Position, RebuildReport, StalePrice
+from modules.valuation.schemas import MissingValue, Position, RebuildReport, StaleInput
 from modules.valuation.services.engine import (
     DailySeries,
     PriceQuote,
     value_bond_position,
     value_position,
 )
-from modules.valuation.utils import days_between, is_stale_price
+from modules.valuation.utils import days_between, is_stale_fx_rate, is_stale_price
 
 type Quantities = dict[uuid.UUID, Decimal]
 
@@ -129,10 +129,11 @@ def value_holding(
 
 def compute_positions(
     start: dt.date, end: dt.date
-) -> tuple[list[Position], list[MissingValue], list[StalePrice]]:
+) -> tuple[list[Position], list[MissingValue], list[StaleInput]]:
     """Value every held holding on every day from `start` to `end`.
 
-    Also returns, per asset, the days without a value and the days valued with a stale price.
+    Also returns the days without a value per asset, and the days valued with a stale
+    price (per asset) or a stale FX rate (per currency).
     """
     by_date, holdings = snapshot_quantities(start, end)
     if not by_date:
@@ -142,7 +143,7 @@ def compute_positions(
     bonds = bond_terms(holdings)
     positions: list[Position] = []
     missing: dict[tuple[str, str], MissingValue] = {}
-    stale: dict[str, StalePrice] = {}
+    stale: dict[str, StaleInput] = {}
     current = by_date[min(by_date)]
     for day in days_between(start, end):
         current = by_date.get(day, current)
@@ -152,8 +153,13 @@ def compute_positions(
             positions.append(position)
             if position.missing:
                 record_missing(missing, asset.name, position.missing, day)
-            elif is_stale_price(asset.price_source, day, position.price_date):
-                record_stale(stale, asset.name, asset.price_source, day, position.price_date)
+                continue
+            if is_stale_price(asset.price_source, day, position.price_date):
+                limit = STALE_PRICE_DAYS[asset.price_source]
+                record_stale(stale, f"{asset.name} price", limit, day, position.price_date)
+            if is_stale_fx_rate(day, position.fx_rate_date):
+                label = f"{position.price_currency}/PLN rate"
+                record_stale(stale, label, STALE_FX_RATE_DAYS, day, position.fx_rate_date)
     return positions, list(missing.values()), list(stale.values())
 
 
@@ -172,24 +178,20 @@ def record_missing(
 
 
 def record_stale(
-    stale: dict[str, StalePrice],
-    asset: str,
-    price_source: str,
+    stale: dict[str, StaleInput],
+    label: str,
+    limit_days: int,
     day: dt.date,
-    price_date: dt.date | None,
+    published: dt.date | None,
 ) -> None:
-    """Count `day` once in the stale-price days of `asset`."""
-    age = (day - price_date).days if price_date is not None else 0
-    if asset not in stale:
-        stale[asset] = StalePrice(
-            asset=asset,
-            limit_days=STALE_PRICE_DAYS[price_source],
-            first_day=day,
-            last_day=day,
-            max_age_days=age,
+    """Count `day` once in the stale days of the input named `label`."""
+    age = (day - published).days if published is not None else 0
+    if label not in stale:
+        stale[label] = StaleInput(
+            label=label, limit_days=limit_days, first_day=day, last_day=day, max_age_days=age
         )
         return
-    entry = stale[asset]
+    entry = stale[label]
     if entry.last_day != day:
         entry.last_day, entry.days = day, entry.days + 1
     entry.max_age_days = max(entry.max_age_days, age)

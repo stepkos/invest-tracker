@@ -79,13 +79,13 @@ def test_series_returns_the_last_point_on_or_before_the_day(
 @pytest.mark.parametrize(
     ("currency", "day", "expected"),
     [
-        ("PLN", FRIDAY, Decimal(1)),
-        ("USD", SUNDAY, Decimal("3.6512")),
+        ("PLN", FRIDAY, (FRIDAY, Decimal(1))),
+        ("USD", SUNDAY, (FRIDAY, Decimal("3.6512"))),
         ("USD", dt.date(2026, 12, 3), None),
         ("CHF", SUNDAY, None),
     ],
 )
-def test_fx_rate_on(currency: str, day: dt.date, expected: Decimal | None) -> None:
+def test_fx_rate_on(currency: str, day: dt.date, expected: tuple[dt.date, Decimal] | None) -> None:
     assert fx_rate_on(currency, day, FX) == expected
 
 
@@ -185,6 +185,7 @@ def test_position_uses_the_last_close_and_rate_on_a_weekend() -> None:
         "price_currency": "USD",
         "price_date": FRIDAY,
         "fx_rate": Decimal("3.6512"),
+        "fx_rate_date": FRIDAY,
         "value_pln": Decimal("1998.05"),
         "redemption_cost_pln": None,
         "missing": "",

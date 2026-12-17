@@ -17,7 +17,8 @@ class DailyValuation(BaseModel):
     """Quantity, price, FX rate and value in PLN of one holding on one day.
 
     `price` is per the asset's price unit (gram, troy ounce, share, ...) in `price_currency`;
-    `price_date` is the day it was quoted, earlier than `date` on weekends and holidays.
+    `price_date` and `fx_rate_date` are the days the price and the FX rate were published,
+    earlier than `date` on weekends and holidays.
     Without a price or FX rate on or before `date`, `value_pln` and the unknown price fields
     stay empty. Bonds valued by the formula also store `redemption_cost_pln`; `value_pln`
     stays gross.
@@ -37,6 +38,12 @@ class DailyValuation(BaseModel):
         null=True,
         blank=True,
         help_text="PLN per unit of the price currency; 1 for PLN.",
+    )
+    fx_rate_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="FX rate date",
+        help_text="Day the FX rate was published; earlier than the date on weekends and holidays.",
     )
     value_pln = models.DecimalField(
         max_digits=20, decimal_places=2, null=True, blank=True, verbose_name="Value (PLN)"

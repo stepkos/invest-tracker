@@ -124,7 +124,7 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                         <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
                             {{ dashboard.holdings|length }}
                         </p>
-                        <p class="text-subtle">{% if dashboard.stale_count %}All priced, {{ dashboard.stale_count }} with an old price.{% else %}All priced on this day.{% endif %}</p>
+                        <p class="text-subtle">{% if dashboard.stale_count %}All priced, {{ dashboard.stale_count }} with an old price or rate.{% else %}All priced on this day.{% endif %}</p>
                     {% endcomponent %}
                 {% endif %}
             </div>
@@ -133,8 +133,8 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                 <div class="dashboard-notice" role="status">
                     <span class="material-symbols-outlined">schedule</span>
                     <span>
-                        {{ dashboard.stale_count }} holding{{ dashboard.stale_count|pluralize }} valued with an old price.
-                        The value uses the last known price; the dates are highlighted in the holdings table.
+                        {{ dashboard.stale_count }} holding{{ dashboard.stale_count|pluralize }} valued with an old price or FX rate.
+                        The value uses the last known one; the dates are highlighted in the holdings table.
                     </span>
                 </div>
             {% endif %}
@@ -212,6 +212,12 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                                                     {{ row.price_date|date:"j M Y" }} · {{ row.price_age_days }}d old
                                                 </div>
                                             {% elif row.price_date != dashboard.as_of %}<div class="text-xs text-subtle">{{ row.price_date|date:"j M" }}</div>{% endif %}
+                                            {% if row.stale_fx_rate %}
+                                                <div class="dashboard-stale text-xs font-medium" title="Last {{ row.price_currency }}/PLN rate is {{ row.fx_rate_age_days }} days old; the value uses it until a newer one is fetched">
+                                                    <span class="material-symbols-outlined align-middle" style="font-size: 14px;">currency_exchange</span>
+                                                    {{ row.price_currency }}/PLN {{ row.fx_rate_date|date:"j M Y" }} · {{ row.fx_rate_age_days }}d old
+                                                </div>
+                                            {% endif %}
                                         {% else %}
                                             <span class="text-red-600">no price</span>
                                         {% endif %}
