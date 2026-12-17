@@ -55,6 +55,9 @@ class HoldingRow(BaseFrozenSchema):
     price: Decimal | None
     price_currency: str
     price_date: dt.date | None
+    # Days between price_date and the dashboard day; stale once past STALE_PRICE_DAYS.
+    price_age_days: int | None = None
+    stale_price: bool = False
     value_pln: Decimal | None
     redemption_cost_pln: Decimal | None = None
     share: Decimal | None
@@ -70,6 +73,7 @@ class Dashboard(BaseSchema):
     breakdowns: list[Breakdown] = Field(default_factory=list)
     holdings: list[HoldingRow] = Field(default_factory=list)
     missing_count: int = 0
+    stale_count: int = 0
     # Cost of redeeming every formula-valued bond early that day; None without such bonds.
     redemption_cost_pln: Decimal | None = None
 

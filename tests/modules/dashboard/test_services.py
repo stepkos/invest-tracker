@@ -9,6 +9,7 @@ from modules.dashboard.constants import OTHER_COLOR, OTHER_LABEL, HistoryPeriod
 from modules.dashboard.services import build_dashboard, categorical_slices, unit_label
 from modules.portfolio.constants import Unit
 from modules.portfolio.models import Holding
+from modules.valuation.models import DailyValuation
 from tests.modules.dashboard.conftest import LAST_DAY
 from tests.modules.portfolio.factories import HoldingFactory, LocationFactory
 from tests.modules.valuation.factories import DailyValuationFactory
@@ -138,3 +139,16 @@ def test_categorical_slices_without_folding() -> None:
 )
 def test_unit_label(unit: str, currency: str, expected: str) -> None:
     assert unit_label(unit, currency) == expected
+
+
+def test_stale_prices_are_flagged(valued_holdings: dict[str, Holding]) -> None:
+    DailyValuation.objects.filter(holding=valued_holdings["etf"], date=LAST_DAY).update(
+        price_date=LAST_DAY - dt.timedelta(days=8)
+    )
+
+    dashboard = build_dashboard(HistoryPeriod.MONTH)
+
+    assert dashboard.stale_count == 1
+    etf = next(row for row in dashboard.holdings if row.asset == "MSCI World")
+    assert (etf.stale_price, etf.price_age_days) == (True, 8)
+    assert not any(row.stale_price for row in dashboard.holdings if row.asset != "MSCI World")

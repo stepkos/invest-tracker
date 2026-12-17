@@ -1,11 +1,14 @@
 """The admin index shows the portfolio dashboard."""
 
+import datetime as dt
+
 import pytest
 from django.test import Client
 from django.urls import reverse
 
 from modules.dashboard.views import missing_values_url
 from modules.portfolio.models import Holding
+from modules.valuation.models import DailyValuation
 from tests.modules.dashboard.conftest import LAST_DAY
 
 pytestmark = pytest.mark.django_db
@@ -32,6 +35,7 @@ def test_dashboard(admin_client: Client, valued_holdings: dict[str, Holding]) ->
     assert "MSCI World" in content
     assert "no price" in content
     assert "early-redemption" not in content
+    assert "valued with an old price" not in content
     assert missing_values_url(LAST_DAY).replace("&", "&amp;") in content
     assert response.context["dashboard"].period == "1m"
 
@@ -43,6 +47,20 @@ def test_dashboard_with_bonds(admin_client: Client, bond_holding: Holding) -> No
     assert "Bonds: early-redemption cost" in content
     assert "5,035.10 PLN in total" in content
     assert "\N{MINUS SIGN}30.00 if redeemed" in content
+
+
+def test_dashboard_highlights_stale_prices(
+    admin_client: Client, valued_holdings: dict[str, Holding]
+) -> None:
+    DailyValuation.objects.filter(holding=valued_holdings["etf"], date=LAST_DAY).update(
+        price_date=LAST_DAY - dt.timedelta(days=8)
+    )
+
+    content = admin_client.get(INDEX).content.decode()
+
+    assert "1 holding valued with an old price." in content
+    assert "26 Nov 2026 · 8d old" in content
+    assert "All priced on this day." not in content
 
 
 def test_unknown_period_falls_back_to_one_year(

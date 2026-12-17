@@ -37,6 +37,16 @@ def missing_values(request: HttpRequest) -> str | None:
     return str(count) if count else None
 
 
+def stale_prices(request: HttpRequest) -> str | None:
+    """Assets valued with a stale price (older than STALE_PRICE_DAYS) on the latest valued day."""
+    rows = DailyValuation.objects.all()
+    last = rows.last_date()
+    if last is None:
+        return None
+    count = rows.on(last).stale().values("holding__asset").distinct().count()
+    return str(count) if count else None
+
+
 def failed_tasks(request: HttpRequest) -> str | None:
     """Celery runs that failed in the last FAILED_TASKS_WINDOW_DAYS."""
     since = get_local_datetime() - dt.timedelta(days=FAILED_TASKS_WINDOW_DAYS)
