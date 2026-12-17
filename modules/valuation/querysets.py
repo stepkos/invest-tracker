@@ -6,7 +6,9 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, Self, overload
 
 from django.db import models
-from django.db.models import F, Max, Sum
+from django.db.models import F, Max, Q, Sum
+
+from modules.valuation.constants import STALE_PRICE_DAYS
 
 if TYPE_CHECKING:
     from modules.valuation.models import DailyValuation  # noqa: F401 (used as a string in the base class)
@@ -24,6 +26,16 @@ class DailyValuationQuerySet(models.QuerySet["DailyValuation"]):
     def without_value(self) -> Self:
         """Rows whose price or FX rate was missing, so they have no value in PLN."""
         return self.filter(value_pln__isnull=True)
+
+    def stale(self) -> Self:
+        """Rows valued with a price older than its source's STALE_PRICE_DAYS."""
+        condition = Q()
+        for source, limit in STALE_PRICE_DAYS.items():
+            condition |= Q(
+                holding__asset__price_source=source,
+                price_date__lt=F("date") - dt.timedelta(days=limit),
+            )
+        return self.filter(condition)
 
     def on(self, day: dt.date) -> Self:
         """Rows of one day."""

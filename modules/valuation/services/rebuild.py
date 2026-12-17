@@ -20,16 +20,16 @@ from modules.core.utils import get_local_date
 from modules.portfolio.constants import AssetType, PriceSource
 from modules.portfolio.models import Holding, Snapshot, SnapshotLine
 from modules.pricing.models import FxRate, PricePoint
-from modules.valuation.constants import BULK_BATCH_SIZE
+from modules.valuation.constants import BULK_BATCH_SIZE, STALE_PRICE_DAYS
 from modules.valuation.models import DailyValuation
-from modules.valuation.schemas import MissingValue, Position, RebuildReport
+from modules.valuation.schemas import MissingValue, Position, RebuildReport, StalePrice
 from modules.valuation.services.engine import (
     DailySeries,
     PriceQuote,
     value_bond_position,
     value_position,
 )
-from modules.valuation.utils import days_between
+from modules.valuation.utils import days_between, is_stale_price
 
 type Quantities = dict[uuid.UUID, Decimal]
 
@@ -127,16 +127,22 @@ def value_holding(
     return value_position(asset, holding.pk, day, quantity, prices.get(asset.pk), fx_rates)
 
 
-def compute_positions(start: dt.date, end: dt.date) -> tuple[list[Position], list[MissingValue]]:
-    """Value every held holding on every day from `start` to `end`."""
+def compute_positions(
+    start: dt.date, end: dt.date
+) -> tuple[list[Position], list[MissingValue], list[StalePrice]]:
+    """Value every held holding on every day from `start` to `end`.
+
+    Also returns, per asset, the days without a value and the days valued with a stale price.
+    """
     by_date, holdings = snapshot_quantities(start, end)
     if not by_date:
-        return [], []
+        return [], [], []
     prices = price_series(holdings, start, end)
     fx_rates = fx_series(start, end)
     bonds = bond_terms(holdings)
     positions: list[Position] = []
     missing: dict[tuple[str, str], MissingValue] = {}
+    stale: dict[str, StalePrice] = {}
     current = by_date[min(by_date)]
     for day in days_between(start, end):
         current = by_date.get(day, current)
@@ -145,17 +151,48 @@ def compute_positions(start: dt.date, end: dt.date) -> tuple[list[Position], lis
             position = value_holding(holdings[holding_id], day, quantity, prices, fx_rates, bonds)
             positions.append(position)
             if position.missing:
-                key = (asset.name, position.missing)
-                if key in missing:
-                    # Holdings of one asset in several places share a gap: count each day once.
-                    gap = missing[key]
-                    if gap.last_day != day:
-                        gap.last_day, gap.days = day, gap.days + 1
-                else:
-                    missing[key] = MissingValue(
-                        asset=asset.name, reason=position.missing, first_day=day, last_day=day
-                    )
-    return positions, list(missing.values())
+                record_missing(missing, asset.name, position.missing, day)
+            elif is_stale_price(asset.price_source, day, position.price_date):
+                record_stale(stale, asset.name, asset.price_source, day, position.price_date)
+    return positions, list(missing.values()), list(stale.values())
+
+
+def record_missing(
+    missing: dict[tuple[str, str], MissingValue], asset: str, reason: str, day: dt.date
+) -> None:
+    """Count `day` once in the gap of `asset` for `reason`."""
+    key = (asset, reason)
+    if key not in missing:
+        missing[key] = MissingValue(asset=asset, reason=reason, first_day=day, last_day=day)
+        return
+    # Holdings of one asset in several places share a gap: count each day once.
+    gap = missing[key]
+    if gap.last_day != day:
+        gap.last_day, gap.days = day, gap.days + 1
+
+
+def record_stale(
+    stale: dict[str, StalePrice],
+    asset: str,
+    price_source: str,
+    day: dt.date,
+    price_date: dt.date | None,
+) -> None:
+    """Count `day` once in the stale-price days of `asset`."""
+    age = (day - price_date).days if price_date is not None else 0
+    if asset not in stale:
+        stale[asset] = StalePrice(
+            asset=asset,
+            limit_days=STALE_PRICE_DAYS[price_source],
+            first_day=day,
+            last_day=day,
+            max_age_days=age,
+        )
+        return
+    entry = stale[asset]
+    if entry.last_day != day:
+        entry.last_day, entry.days = day, entry.days + 1
+    entry.max_age_days = max(entry.max_age_days, age)
 
 
 def rebuild_valuations(start: dt.date | None = None, end: dt.date | None = None) -> RebuildReport:
@@ -177,7 +214,7 @@ def rebuild_valuations(start: dt.date | None = None, end: dt.date | None = None)
         if start > end:
             return report
         report.start, report.end = start, end
-        positions, report.missing = compute_positions(start, end)
+        positions, report.missing, report.stale = compute_positions(start, end)
         DailyValuation.objects.between(start, end).delete()
         DailyValuation.objects.bulk_create(
             [DailyValuation(**position.model_dump(exclude={"missing"})) for position in positions],

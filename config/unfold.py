@@ -139,7 +139,13 @@ SIDEBAR: dict[str, Any] = {
             "title": "Market data",
             "separator": True,
             "items": [
-                model_link("Prices", "candlestick_chart", "pricing.pricepoint"),
+                model_link(
+                    "Prices",
+                    "candlestick_chart",
+                    "pricing.pricepoint",
+                    badge="modules.dashboard.badges.stale_prices",
+                    badge_variant="warning",
+                ),
                 model_link("FX rates", "currency_exchange", "pricing.fxrate"),
                 model_link(
                     "Inflation (CPI)",

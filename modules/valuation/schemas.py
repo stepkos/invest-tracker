@@ -37,10 +37,22 @@ class MissingValue(BaseSchema):
     days: int = 1
 
 
+class StalePrice(BaseSchema):
+    """Days on which one asset was valued with a price older than its source's limit."""
+
+    asset: str
+    limit_days: int
+    first_day: dt.date
+    last_day: dt.date
+    days: int = 1
+    max_age_days: int
+
+
 class RebuildReport(BaseSchema):
-    """What one rebuild wrote: the day range, the row count and the gaps found."""
+    """What one rebuild wrote: the day range, the row count, the gaps and stale prices."""
 
     start: dt.date | None = None
     end: dt.date | None = None
     saved: int = 0
     missing: list[MissingValue] = Field(default_factory=list)
+    stale: list[StalePrice] = Field(default_factory=list)
