@@ -3,7 +3,7 @@
 import datetime as dt
 from collections.abc import Iterator
 
-from modules.valuation.constants import STALE_PRICE_DAYS
+from modules.valuation.constants import STALE_FX_RATE_DAYS, STALE_PRICE_DAYS
 from modules.valuation.schemas import RebuildReport
 
 
@@ -21,8 +21,13 @@ def is_stale_price(price_source: str, day: dt.date, price_date: dt.date | None) 
     return (day - price_date).days > limit
 
 
+def is_stale_fx_rate(day: dt.date, fx_rate_date: dt.date | None) -> bool:
+    """True when the FX rate used on `day` is older than STALE_FX_RATE_DAYS."""
+    return fx_rate_date is not None and (day - fx_rate_date).days > STALE_FX_RATE_DAYS
+
+
 def report_lines(report: RebuildReport) -> tuple[str, list[str]]:
-    """Summary line and one warning per asset without value or with a stale price."""
+    """Summary line and one warning per asset without value and per stale price or rate."""
     if report.start is None:
         return "Valuations: nothing to value (no snapshot in range).", []
     summary = f"Valuations: saved {report.saved} rows, {report.start} to {report.end}."
@@ -32,7 +37,7 @@ def report_lines(report: RebuildReport) -> tuple[str, list[str]]:
         for gap in report.missing
     ]
     warnings += [
-        f"  {stale.asset}: stale price (older than {stale.limit_days} days) on {stale.days} "
+        f"  {stale.label} is stale (older than {stale.limit_days} days) on {stale.days} "
         f"days ({stale.first_day} to {stale.last_day}), up to {stale.max_age_days} days old."
         for stale in report.stale
     ]

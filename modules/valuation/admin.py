@@ -19,6 +19,7 @@ class DailyValuationAdmin(ExportAdmin):
         "price_currency",
         "price_date",
         "fx_rate",
+        "fx_rate_date",
         "value_pln",
         "redemption_cost_pln",
     )

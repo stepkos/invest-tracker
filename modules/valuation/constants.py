@@ -16,3 +16,5 @@ STALE_PRICE_DAYS: dict[str, int] = {
     PriceSource.NBP_FX: 7,
     PriceSource.COINGECKO: 2,
 }
+# The same limit for the NBP FX rate a foreign-currency value uses.
+STALE_FX_RATE_DAYS = STALE_PRICE_DAYS[PriceSource.NBP_FX]

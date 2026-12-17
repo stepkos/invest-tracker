@@ -22,6 +22,7 @@ class Position(BaseFrozenSchema):
     price_currency: str = ""
     price_date: dt.date | None = None
     fx_rate: Decimal | None = None
+    fx_rate_date: dt.date | None = None
     value_pln: Decimal | None = None
     redemption_cost_pln: Decimal | None = None
     missing: str = ""
@@ -37,10 +38,13 @@ class MissingValue(BaseSchema):
     days: int = 1
 
 
-class StalePrice(BaseSchema):
-    """Days on which one asset was valued with a price older than its source's limit."""
+class StaleInput(BaseSchema):
+    """Days on which an asset's price or a currency's FX rate was older than its limit.
 
-    asset: str
+    `label` names the input, e.g. "Nvidia price" or "USD/PLN rate".
+    """
+
+    label: str
     limit_days: int
     first_day: dt.date
     last_day: dt.date
@@ -55,4 +59,4 @@ class RebuildReport(BaseSchema):
     end: dt.date | None = None
     saved: int = 0
     missing: list[MissingValue] = Field(default_factory=list)
-    stale: list[StalePrice] = Field(default_factory=list)
+    stale: list[StaleInput] = Field(default_factory=list)

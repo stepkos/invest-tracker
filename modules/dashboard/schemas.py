@@ -58,9 +58,17 @@ class HoldingRow(BaseFrozenSchema):
     # Days between price_date and the dashboard day; stale once past STALE_PRICE_DAYS.
     price_age_days: int | None = None
     stale_price: bool = False
+    fx_rate_date: dt.date | None = None
+    fx_rate_age_days: int | None = None
+    stale_fx_rate: bool = False
     value_pln: Decimal | None
     redemption_cost_pln: Decimal | None = None
     share: Decimal | None
+
+    @property
+    def stale(self) -> bool:
+        """Valued with a stale price or a stale FX rate."""
+        return self.stale_price or self.stale_fx_rate
 
 
 class Dashboard(BaseSchema):

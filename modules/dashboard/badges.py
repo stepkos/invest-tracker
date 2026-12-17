@@ -43,7 +43,17 @@ def stale_prices(request: HttpRequest) -> str | None:
     last = rows.last_date()
     if last is None:
         return None
-    count = rows.on(last).stale().values("holding__asset").distinct().count()
+    count = rows.on(last).stale_prices().values("holding__asset").distinct().count()
+    return str(count) if count else None
+
+
+def stale_fx_rates(request: HttpRequest) -> str | None:
+    """Currencies whose FX rate is older than STALE_FX_RATE_DAYS on the latest valued day."""
+    rows = DailyValuation.objects.all()
+    last = rows.last_date()
+    if last is None:
+        return None
+    count = rows.on(last).stale_fx_rates().values("price_currency").distinct().count()
     return str(count) if count else None
 
 

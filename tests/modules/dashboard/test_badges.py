@@ -82,3 +82,20 @@ def test_stale_prices_counts_assets_on_the_last_day(valued_holdings: dict[str, H
 
 def test_stale_prices_hidden_without_values() -> None:
     assert badges.stale_prices(REQUEST) is None
+
+
+def test_stale_fx_rates_counts_currencies_on_the_last_day(
+    valued_holdings: dict[str, Holding],
+) -> None:
+    assert badges.stale_fx_rates(REQUEST) is None
+
+    DailyValuation.objects.filter(date=LAST_DAY).exclude(holding=valued_holdings["pln"]).update(
+        price_currency="USD", fx_rate_date=LAST_DAY - dt.timedelta(days=8)
+    )
+
+    assert badges.stale_fx_rates(REQUEST) == "1"
+    assert badges.stale_prices(REQUEST) is None
+
+
+def test_stale_fx_rates_hidden_without_values() -> None:
+    assert badges.stale_fx_rates(REQUEST) is None

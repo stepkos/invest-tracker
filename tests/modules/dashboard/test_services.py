@@ -152,3 +152,15 @@ def test_stale_prices_are_flagged(valued_holdings: dict[str, Holding]) -> None:
     etf = next(row for row in dashboard.holdings if row.asset == "MSCI World")
     assert (etf.stale_price, etf.price_age_days) == (True, 8)
     assert not any(row.stale_price for row in dashboard.holdings if row.asset != "MSCI World")
+
+
+def test_stale_fx_rates_are_flagged(valued_holdings: dict[str, Holding]) -> None:
+    DailyValuation.objects.filter(holding=valued_holdings["etf"], date=LAST_DAY).update(
+        price_currency="USD", fx_rate_date=LAST_DAY - dt.timedelta(days=9)
+    )
+
+    dashboard = build_dashboard(HistoryPeriod.MONTH)
+
+    assert dashboard.stale_count == 1
+    etf = next(row for row in dashboard.holdings if row.asset == "MSCI World")
+    assert (etf.stale_price, etf.stale_fx_rate, etf.fx_rate_age_days) == (False, True, 9)
