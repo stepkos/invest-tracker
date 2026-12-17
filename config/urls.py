@@ -4,7 +4,7 @@ from django.templatetags.static import static
 from django.urls import path
 from django.views.generic import RedirectView
 
-from backup.views import BackupView
+from modules.backup.views import BackupView
 
 
 def health(request: HttpRequest) -> JsonResponse:
