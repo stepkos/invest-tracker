@@ -12,7 +12,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from config.logging import DEFAULT_FORMAT, load_config
+from config.logging import load_config
 
 
 class CommandFailedError(Exception):
@@ -23,7 +23,7 @@ def run_command(name: str, *args: str) -> str:
     """Call management command `name` with CLI `args`; return its output and logs."""
     output = StringIO()
     handler = logging.StreamHandler(output)
-    handler.setFormatter(logging.Formatter(load_config().get("format", DEFAULT_FORMAT)))
+    handler.setFormatter(logging.Formatter(load_config().format))
     root = logging.getLogger()
     root.addHandler(handler)
     try:

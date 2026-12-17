@@ -1,9 +1,9 @@
 """Shapes of scheduling data that is not stored as its own model."""
 
-from typing import TypedDict
+from core.schemas import BaseFrozenSchema
 
 
-class DefaultPeriodicTask(TypedDict):
+class DefaultPeriodicTask(BaseFrozenSchema):
     """A schedule created on first migrate; crontab fields use cron syntax."""
 
     name: str
@@ -11,5 +11,5 @@ class DefaultPeriodicTask(TypedDict):
     description: str
     minute: str
     hour: str
-    day_of_week: str
-    enabled: bool
+    day_of_week: str = "*"
+    enabled: bool = True

@@ -9,10 +9,11 @@ import datetime as dt
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import ConfigDict, Field, PlainSerializer
 
 from backup.constants import BACKUP_FORMAT, BACKUP_VERSION
 from backup.utils import section_title
+from core.schemas import BaseSchema
 from core.utils import format_decimal
 
 type PlainDecimal = Annotated[
@@ -20,10 +21,10 @@ type PlainDecimal = Annotated[
 ]
 
 
-class Record(BaseModel):
+class Record(BaseSchema):
     """One row of the file. Unknown keys are refused, so a typo never passes silently."""
 
-    model_config = ConfigDict(extra="forbid", from_attributes=True)
+    model_config = ConfigDict(extra="forbid")
 
 
 class WalletLabelRecord(Record):
@@ -126,7 +127,7 @@ class PortfolioBackup(Record):
     fx_rates: list[FxRateRecord] = Field(default_factory=list)
 
 
-class SectionCount(BaseModel):
+class SectionCount(BaseSchema):
     """Rows of one kind that an import created, updated, left as they were and removed."""
 
     created: int = 0
@@ -140,7 +141,7 @@ class SectionCount(BaseModel):
         return ", ".join(f"{count} {name}" for name, count in counts.items() if count)
 
 
-class ImportReport(BaseModel):
+class ImportReport(BaseSchema):
     """What an import wrote, per section, in file order."""
 
     dry_run: bool = False

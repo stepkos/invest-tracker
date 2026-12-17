@@ -265,7 +265,7 @@ Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `schedu
 | `models.py` | Django models only; they extend `core.models.BaseModel` (UUID `id`, `created_at`, `updated_at`) |
 | `querysets.py` | Reusable filters and aggregates, e.g. `Asset.objects.active().priced_by(source)` |
 | `constants.py` | Enums (`TextChoices`), defaults maps and other fixed values |
-| `schemas.py` | Business models that are not stored in the database (pydantic or `TypedDict`) |
+| `schemas.py` | Business models that are not stored in the database: pydantic schemas extending `core.schemas.BaseSchema` (or `BaseFrozenSchema` for immutable values), never pydantic's `BaseModel` directly, so they don't read like Django models; a `TypedDict` only where a caller needs a plain dict (form initial data, partial field maps). Build constants from instances, e.g. `DefaultPeriodicTask(...)`, never untyped dict literals |
 | `utils.py` | Casts and formatting; shared ones live in `core/utils.py` |
 | `services/` or `services.py` | Use cases that combine the above, e.g. `pricing/services/fetch_prices.py` |
 | `tasks.py` | Celery tasks; thin wrappers that run a management command via `scheduling.utils.run_command` |
