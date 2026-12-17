@@ -1,12 +1,10 @@
 """Shapes of scheduling data that is not stored as its own model."""
 
-from pydantic import BaseModel, ConfigDict
+from core.schemas import BaseFrozenSchema
 
 
-class DefaultPeriodicTask(BaseModel):
+class DefaultPeriodicTask(BaseFrozenSchema):
     """A schedule created on first migrate; crontab fields use cron syntax."""
-
-    model_config = ConfigDict(frozen=True)
 
     name: str
     task: str

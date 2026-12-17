@@ -3,15 +3,14 @@
 import datetime as dt
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
+from core.schemas import BaseFrozenSchema, BaseSchema
 from dashboard.constants import HistoryPeriod
 
 
-class Slice(BaseModel):
+class Slice(BaseFrozenSchema):
     """One category of a breakdown: its value, share of the total and chart color."""
-
-    model_config = ConfigDict(frozen=True)
 
     name: str
     value_pln: Decimal
@@ -25,7 +24,7 @@ class Slice(BaseModel):
         return None if self.target_share is None else self.share - self.target_share
 
 
-class Breakdown(BaseModel):
+class Breakdown(BaseSchema):
     """Portfolio value split by one dimension (wallet label, asset type or location)."""
 
     key: str
@@ -37,17 +36,13 @@ class Breakdown(BaseModel):
         return any(item.target_share is not None for item in self.slices)
 
 
-class HistoryPoint(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
+class HistoryPoint(BaseFrozenSchema):
     date: dt.date
     value_pln: Decimal
 
 
-class HoldingRow(BaseModel):
+class HoldingRow(BaseFrozenSchema):
     """One held holding on the dashboard day."""
-
-    model_config = ConfigDict(frozen=True)
 
     asset: str
     asset_url: str
@@ -65,7 +60,7 @@ class HoldingRow(BaseModel):
     share: Decimal | None
 
 
-class Dashboard(BaseModel):
+class Dashboard(BaseSchema):
     """Everything the admin index shows, for the last valued day."""
 
     as_of: dt.date | None = None

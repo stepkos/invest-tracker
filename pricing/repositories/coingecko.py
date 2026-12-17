@@ -12,9 +12,9 @@ from decimal import Decimal
 from typing import ClassVar
 
 import httpx
-from pydantic import BaseModel
 
 from config.clients import coingecko_client
+from core.schemas import BaseSchema
 from core.utils import get_utc_date, to_decimal
 from portfolio.constants import PriceSource
 from pricing.constants import (
@@ -27,7 +27,7 @@ from pricing.repositories.base import FETCH_ERRORS, SourceError, get_json
 from pricing.schemas import FetchResult, Quote
 
 
-class MarketChartResponse(BaseModel):
+class MarketChartResponse(BaseSchema):
     prices: list[tuple[int, float]]
 
 

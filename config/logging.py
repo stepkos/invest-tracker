@@ -9,7 +9,9 @@ import logging
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
+
+from core.schemas import BaseFrozenSchema
 
 PYPROJECT_PATH = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
@@ -17,10 +19,8 @@ DEFAULT_LEVEL = "INFO"
 DEFAULT_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
 
-class LoggingConfig(BaseModel):
+class LoggingConfig(BaseFrozenSchema):
     """`[tool.logging]` of pyproject.toml; keys left out there take the defaults."""
-
-    model_config = ConfigDict(frozen=True)
 
     level: str = DEFAULT_LEVEL
     format: str = DEFAULT_FORMAT

@@ -10,9 +10,10 @@ from decimal import Decimal
 from typing import ClassVar
 
 import httpx
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from config.clients import http_client
+from core.schemas import BaseSchema
 from portfolio.constants import PriceSource
 from pricing.constants import (
     BASE_CURRENCY,
@@ -26,17 +27,17 @@ from pricing.schemas import FetchResult, Quote
 from pricing.utils import date_chunks
 
 
-class NbpRate(BaseModel):
+class NbpRate(BaseSchema):
     effective_date: dt.date = Field(alias="effectiveDate")
     mid: Decimal
 
 
-class NbpRatesResponse(BaseModel):
+class NbpRatesResponse(BaseSchema):
     code: str
     rates: list[NbpRate]
 
 
-class NbpGoldPrice(BaseModel):
+class NbpGoldPrice(BaseSchema):
     date: dt.date = Field(alias="data")
     price: Decimal = Field(alias="cena")
 

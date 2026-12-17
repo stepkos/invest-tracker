@@ -9,10 +9,11 @@ from typing import Any
 
 import httpx
 from django.core.cache import cache
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from config.clients import coingecko_client, http_client
 from config.logging import get_logger
+from core.schemas import BaseSchema
 from portfolio.constants import COMMON_CURRENCIES, SYMBOL_SEARCH_LIMIT, PriceSource
 from pricing.constants import (
     COINGECKO_API_URL,
@@ -38,7 +39,7 @@ def fetch_json(client: httpx.Client, url: str, params: dict[str, Any]) -> Any:
     return response.json()
 
 
-class YahooSearchQuote(BaseModel):
+class YahooSearchQuote(BaseSchema):
     symbol: str
     quote_type: str = Field("", alias="quoteType")
     short_name: str = Field("", alias="shortname")
@@ -47,35 +48,35 @@ class YahooSearchQuote(BaseModel):
     type_name: str = Field("", alias="typeDisp")
 
 
-class YahooSearchResponse(BaseModel):
-    quotes: list[YahooSearchQuote] = []
+class YahooSearchResponse(BaseSchema):
+    quotes: list[YahooSearchQuote] = Field(default_factory=list)
 
 
-class YahooChartMeta(BaseModel):
+class YahooChartMeta(BaseSchema):
     currency: str | None = None
 
 
-class YahooChartResult(BaseModel):
+class YahooChartResult(BaseSchema):
     meta: YahooChartMeta
 
 
-class YahooChart(BaseModel):
+class YahooChart(BaseSchema):
     result: list[YahooChartResult] | None = None
 
 
-class YahooChartResponse(BaseModel):
+class YahooChartResponse(BaseSchema):
     chart: YahooChart
 
 
-class CoinGeckoSearchCoin(BaseModel):
+class CoinGeckoSearchCoin(BaseSchema):
     id: str
     name: str
     symbol: str
     market_cap_rank: int | None = None
 
 
-class CoinGeckoSearchResponse(BaseModel):
-    coins: list[CoinGeckoSearchCoin] = []
+class CoinGeckoSearchResponse(BaseSchema):
+    coins: list[CoinGeckoSearchCoin] = Field(default_factory=list)
 
 
 def search_yahoo(

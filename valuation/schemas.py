@@ -4,16 +4,16 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
+
+from core.schemas import BaseFrozenSchema, BaseSchema
 
 
-class Position(BaseModel):
+class Position(BaseFrozenSchema):
     """Value of one holding on one day, before it is stored as a DailyValuation.
 
     When the price or the FX rate is unknown, `value_pln` is None and `missing` says why.
     """
-
-    model_config = ConfigDict(frozen=True)
 
     holding_id: uuid.UUID
     date: dt.date
@@ -27,7 +27,7 @@ class Position(BaseModel):
     missing: str = ""
 
 
-class MissingValue(BaseModel):
+class MissingValue(BaseSchema):
     """Days on which one asset had no value, and why."""
 
     asset: str
@@ -37,7 +37,7 @@ class MissingValue(BaseModel):
     days: int = 1
 
 
-class RebuildReport(BaseModel):
+class RebuildReport(BaseSchema):
     """What one rebuild wrote: the day range, the row count and the gaps found."""
 
     start: dt.date | None = None
