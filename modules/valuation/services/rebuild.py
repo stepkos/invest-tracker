@@ -147,8 +147,10 @@ def compute_positions(start: dt.date, end: dt.date) -> tuple[list[Position], lis
             if position.missing:
                 key = (asset.name, position.missing)
                 if key in missing:
+                    # Holdings of one asset in several places share a gap: count each day once.
                     gap = missing[key]
-                    gap.last_day, gap.days = day, gap.days + 1
+                    if gap.last_day != day:
+                        gap.last_day, gap.days = day, gap.days + 1
                 else:
                     missing[key] = MissingValue(
                         asset=asset.name, reason=position.missing, first_day=day, last_day=day

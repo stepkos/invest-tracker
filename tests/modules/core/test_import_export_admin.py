@@ -17,7 +17,7 @@ from modules.core.admin import ExportAdmin, ImportExportAdmin
 from modules.portfolio.models import Asset, Holding, Location, SnapshotLine, WalletLabel
 from modules.pricing.models import FxRate, PricePoint
 from modules.valuation.models import DailyValuation
-from tests.modules.portfolio.factories import AssetFactory
+from tests.modules.portfolio.factories import AssetFactory, HoldingFactory, snapshot_with_lines
 
 pytestmark = pytest.mark.django_db
 
@@ -74,8 +74,11 @@ def test_export_csv(admin_client: Client) -> None:
     ]
 
 
-def test_price_import_preview_then_confirm(admin_client: Client) -> None:
-    AssetFactory.create(name="Nvidia", source_symbol="NVDA", quote_currency="USD")
+def test_price_import_preview_then_confirm(admin_client: Client, frozen_now: dt.datetime) -> None:
+    nvda = AssetFactory.create(name="Nvidia", source_symbol="NVDA", quote_currency="USD")
+    holding = HoldingFactory.create(asset=nvda)
+    snapshot_with_lines(dt.date(2026, 11, 30), {holding: "2"})
+    FxRate.objects.create(currency="USD", date=dt.date(2026, 11, 30), rate_to_pln=Decimal(4))
     csv = b"asset,date,close,currency,source\nNvidia,2026-11-30,190.5,USD,manual\n"
 
     preview = admin_client.post(
@@ -89,6 +92,8 @@ def test_price_import_preview_then_confirm(admin_client: Client) -> None:
 
     assert preview.status_code == 200
     assert not PricePoint.objects.exists()
+    # The preview is a dry run: it neither saves prices nor values the portfolio.
+    assert not DailyValuation.objects.exists()
     fields = dict(
         re.findall(
             rb'name="(import_file_name|original_file_name|format|resource)"[^>]*value="([^"]*)"',
@@ -107,3 +112,5 @@ def test_price_import_preview_then_confirm(admin_client: Client) -> None:
         Decimal("190.5"),
         "manual",
     )
+    # The confirmed import values every day from the snapshot on with the new price.
+    assert DailyValuation.objects.filter(holding=holding, value_pln=Decimal("1524.00")).count() == 7
