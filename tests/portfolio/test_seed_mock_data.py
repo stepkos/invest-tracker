@@ -7,7 +7,6 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 
-from backup.schemas import AssetRecord
 from portfolio.constants import AssetType
 from portfolio.management.commands.seed_mock_data import (
     ASSETS,
@@ -135,7 +134,7 @@ def test_cash_and_metals_use_their_sources() -> None:
 
 @pytest.mark.usefixtures("frozen_now")
 def test_invalid_asset_rolls_back_everything(monkeypatch: pytest.MonkeyPatch) -> None:
-    broken = [*ASSETS, AssetRecord(name="Broken", asset_type=AssetType.STOCK)]
+    broken = [*ASSETS, {"name": "Broken", "asset_type": AssetType.STOCK}]
     monkeypatch.setattr("portfolio.management.commands.seed_mock_data.ASSETS", broken)
 
     with pytest.raises(ValidationError, match="source_symbol"):
