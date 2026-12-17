@@ -10,6 +10,7 @@ dependencies = [
     "django>=6.1",
     "django-celery-beat>=2.9.0",
     "django-celery-results>=2.6.0",
+    "django-import-export[xlsx]>=4.4.7",
     "django-unfold>=0.111.0",
     "flower>=2.2.0",
     "gunicorn>=27.0.1",
@@ -74,7 +75,7 @@ filterwarnings = ["ignore:No directory at:UserWarning"]
 
 [tool.coverage.run]
 branch = true
-source = ["bonds", "config", "core", "dashboard", "portfolio", "pricing", "scheduling", "valuation"]
+source = ["config", "modules"]
 omit = ["*/migrations/*", "config/asgi.py", "config/wsgi.py"]
 
 [tool.coverage.report]

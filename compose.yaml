@@ -6,24 +6,24 @@ x-app: &app
   environment: &app-env
     SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
     DEBUG: ${DEBUG:-True}
-    DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@db:5432/${POSTGRES_DB:-invest_tracker}
+    DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@postgres:5432/${POSTGRES_DB:-invest_tracker}
     CELERY_BROKER_URL: redis://redis:6379/0
     FLOWER_URL: ${FLOWER_URL:-http://localhost:5555}
 
-# Worker, beat and flower wait until web has run the migrations.
+# celery-worker, celery-beat and celery-flower wait until server has run the migrations.
 x-celery: &celery
   <<: *app
   environment:
     <<: *app-env
     RUN_MIGRATIONS: "0"
   depends_on:
-    web:
+    server:
       condition: service_healthy
     redis:
       condition: service_healthy
 
 services:
-  db:
+  postgres:
     image: postgres:19
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-invest_tracker}
@@ -49,18 +49,18 @@ services:
       timeout: 5s
       retries: 10
 
-  web:
+  server:
     <<: *app
     ports:
       - "8000:8000"
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-  # Runs the tasks: scheduled by beat or started with "Run now" in the admin.
-  worker:
+  # Runs the tasks: scheduled by celery-beat or started with "Run now" in the admin.
+  celery-worker:
     <<: *celery
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
     healthcheck:
@@ -71,7 +71,7 @@ services:
       retries: 3
 
   # Sends periodic tasks on time; schedules are edited in the admin (Periodic tasks).
-  beat:
+  celery-beat:
     <<: *celery
     command:
       - celery
@@ -86,7 +86,7 @@ services:
       test: ["NONE"]
 
   # Live view of workers and tasks: http://localhost:5555
-  flower:
+  celery-flower:
     <<: *celery
     command: ["celery", "-A", "config", "flower", "--port=5555"]
     ports:

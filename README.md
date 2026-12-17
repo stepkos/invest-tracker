@@ -11,12 +11,12 @@ Stack: Python 3.15, Django 6.1, PostgreSQL 19, uv, ruff, ty, pytest.
 ```sh
 cp .env.example .env
 docker compose up --build
-docker compose exec web python manage.py createsuperuser
+docker compose exec server python manage.py createsuperuser
 ```
 
 Open http://localhost:8000/admin/ (Flower, the live Celery monitor, is at
-http://localhost:5555). Compose starts `db`, `redis`, `web`, and the Celery `worker`, `beat`
-and `flower`; see [Background tasks](#background-tasks). To fill a database for testing, run
+http://localhost:5555). Compose starts `postgres`, `redis`, `server`, and the Celery services `celery-worker`,
+`celery-beat` and `celery-flower`; see [Background tasks](#background-tasks). To fill a database for testing, run
 `python manage.py seed_mock_data`: it creates the wallet labels, locations (XTB, banks,
 wallets, safe, bonds account) and assets from the plan, plus made-up holdings, bonds, monthly
 snapshots, daily prices and FX rates (a seeded random walk) for the last 18 months, rebuilds
@@ -30,7 +30,7 @@ Start only the database and Redis in Docker and run Django on the host:
 
 ```sh
 cp .env.example .env
-docker compose up -d db redis
+docker compose up -d postgres redis
 uv sync
 uv run python manage.py migrate
 uv run python manage.py createsuperuser
@@ -84,7 +84,7 @@ uv run python manage.py fetch_prices --from 2026-01-01        # refetch everythi
 uv run python manage.py fetch_prices --source yahoo --to 2026-06-30
 ```
 
-Tests never call the APIs: `tests/pricing/data/` holds recorded responses replayed with respx,
+Tests never call the APIs: `tests/modules/pricing/data/` holds recorded responses replayed with respx,
 and yfinance is replaced at the `Ticker` boundary.
 
 ## Valuation
@@ -117,7 +117,7 @@ A partial rebuild also covers any days missing since the last stored valuation.
 
 ## Treasury bonds (EDO, TOS)
 
-A bond asset (type "Treasury bond") is priced per bond by `bonds/services/formula.py`; its
+A bond asset (type "Treasury bond") is priced per bond by `modules/bonds/services/formula.py`; its
 quantity in snapshots is the number of bonds. Add the asset in the admin and fill in the bond
 terms on the same page: type, series (e.g. `EDO1236`), purchase day, first-year rate, margin
 (EDO only) and the early-redemption fee per bond (blank = current fee: EDO 3.00, TOS 1.00 PLN;
@@ -149,9 +149,9 @@ price source with prices entered by hand.
 [Celery](https://docs.celeryq.dev/) runs the sync jobs in the background, with Redis as the
 broker. In Docker Compose:
 
-- `worker` runs the tasks;
-- `beat` sends periodic tasks on time, reading the schedules from the database;
-- `flower` shows workers and tasks live at http://localhost:5555.
+- `celery-worker` runs the tasks;
+- `celery-beat` sends periodic tasks on time, reading the schedules from the database;
+- `celery-flower` shows workers and tasks live at http://localhost:5555.
 
 | Task | Runs | Does |
 | --- | --- | --- |
@@ -167,14 +167,14 @@ without a restart.
 
 To run a task now, open its row menu (or the task page) and click **Run now**; the selected-rows
 action "Run selected tasks" does the same for several. It goes to the worker, so it needs the
-`worker` container running.
+`celery-worker` container running.
 
 Every run is stored under **Celery Results > Task results** with its status, worker and
 times, and its **Output**: everything the command printed plus the log records written while it
 ran (warnings such as retried API calls included). A failed run keeps the same output in its
 traceback. "Results and logs" next to a periodic task opens its runs. Results are kept for 90
 days (`CELERY_RESULT_EXPIRES`); the built-in `celery.backend_cleanup` task removes older ones.
-The worker's own log (`docker compose logs -f worker`) shows the same output.
+The worker's own log (`docker compose logs -f celery-worker`) shows the same output.
 
 `django-celery-beat` 2.9.0 still caps Django below 6.1, so `pyproject.toml` overrides that cap
 (`[tool.uv] override-dependencies`); its main branch already supports 6.1. Remove the override
@@ -196,8 +196,8 @@ last day that has daily values:
 
 Everything is read from `DailyValuation`, so the page costs a handful of queries however long
 the history is. Snapshot changes show up in the change figure as well, since deposits are not
-tracked yet. The data is built in `dashboard/services.py` and passed to
-`templates/admin/index.html` by Unfold's `DASHBOARD_CALLBACK` (`dashboard.views.dashboard_callback`).
+tracked yet. The data is built in `modules/dashboard/services.py` and passed to
+`templates/admin/index.html` by Unfold's `DASHBOARD_CALLBACK` (`modules.dashboard.views.dashboard_callback`).
 
 ### Sidebar
 
@@ -205,11 +205,12 @@ The admin sidebar (`config/unfold.py`) groups pages by job: **Portfolio** (snaps
 *Take snapshot* shortcut, holdings, assets, daily values), **Organize** (wallet labels,
 locations), **Market data** (prices, FX rates, CPI), and the collapsible **Automation**
 (periodic tasks, results, schedules, Flower when `FLOWER_URL` is set) and **Administration**
-(users, groups). Related lists switch with tabs above the table (prices / FX / CPI, the four
-schedule kinds, task / group results, labels / locations, users / groups). Links follow model
+(users, groups, backup). Related lists switch with tabs above the table (snapshots / snapshot
+lines, prices / FX / CPI, the four schedule kinds, task / group results, labels / locations,
+users / groups). Links follow model
 permissions, and `Ctrl+K` searches pages and records.
 
-Badges (`dashboard/badges.py`) show only when something needs a look:
+Badges (`modules/dashboard/badges.py`) show only when something needs a look:
 
 | Link | Badge |
 | --- | --- |
@@ -221,30 +222,64 @@ Badges (`dashboard/badges.py`) show only when something needs a look:
 A `Development` / `Production` label next to the user menu (and `[dev]` in the browser tab)
 comes from `DEBUG`.
 
+## Export and import
+
+Two ways, for two jobs:
+
+**Portfolio backup** (`backup` app): one JSON file with everything typed in by hand: wallet
+labels, locations, assets with their bond terms, holdings, snapshots with their lines, CPI
+readings, and prices and FX rates with source "manual". Rows refer to each other by name or
+date, never by database id, so the file is readable and imports into any database, an empty
+one included. Daily values are left out and rebuilt after an import; fetched prices are left
+out too unless asked for (CoinGecko serves only a year of crypto history, so include them when
+moving the app for good).
+
+```sh
+python manage.py export_portfolio -o backup.json            # add --with-market-data for all prices
+python manage.py import_portfolio backup.json --dry-run     # check and count, save nothing
+python manage.py import_portfolio backup.json               # then run fetch_prices for the rest
+```
+
+The same is in the admin under **Administration > Backup** (superusers only). An import adds
+and updates rows and never deletes, except that a snapshot in the file replaces the lines of
+the stored snapshot of that date. Every row is validated like the admin form, and one bad row
+stops the whole import with a list of what to fix.
+
+**Spreadsheets** ([django-import-export](https://django-import-export.readthedocs.io/)):
+Import and Export buttons (CSV, Excel) on the lists of wallet labels, locations, assets,
+holdings, snapshot lines, CPI readings, prices and FX rates; daily values have Export only.
+Export follows the list's filters. Columns name related rows (`asset` = asset name,
+`snapshot` = snapshot date) and an import shows a preview before saving, then rebuilds daily
+values. To fill a snapshot in a spreadsheet, export **Snapshot lines** filtered by the last
+snapshot, change the date and quantities, and import it: a new date creates the snapshot.
+Resources live in `modules/<app>/resources.py`; admins extend `modules.core.admin.ImportExportAdmin` (or
+`ExportAdmin`).
+
 ## Code layout
 
-Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`) sit at the repository root next to
-`config`. Inside an app, each kind of code has its own module:
+Apps (`core`, `portfolio`, `pricing`, `bonds`, `valuation`, `dashboard`, `scheduling`, `backup`) live in the
+`modules/` package (imported as `modules.<app>`, app labels stay `<app>`), next to `config`. Inside an app, each kind of code has its own module:
 
 | Module | Holds |
 | --- | --- |
-| `models.py` | Django models only; they extend `core.models.BaseModel` (UUID `id`, `created_at`, `updated_at`) |
+| `models.py` | Django models only; they extend `modules.core.models.BaseModel` (UUID `id`, `created_at`, `updated_at`) |
 | `querysets.py` | Reusable filters and aggregates, e.g. `Asset.objects.active().priced_by(source)` |
 | `constants.py` | Enums (`TextChoices`), defaults maps and other fixed values |
-| `schemas.py` | Business models that are not stored in the database (pydantic or `TypedDict`) |
-| `utils.py` | Casts and formatting; shared ones live in `core/utils.py` |
-| `services/` or `services.py` | Use cases that combine the above, e.g. `pricing/services/fetch_prices.py` |
-| `tasks.py` | Celery tasks; thin wrappers that run a management command via `scheduling.utils.run_command` |
+| `schemas.py` | Business models that are not stored in the database: pydantic schemas extending `modules.core.schemas.BaseSchema` (or `BaseFrozenSchema` for immutable values), never pydantic's `BaseModel` directly, so they don't read like Django models; a `TypedDict` only where a caller needs a plain dict (form initial data, partial field maps). Build constants from instances, e.g. `DefaultPeriodicTask(...)`, never untyped dict literals |
+| `utils.py` | Casts and formatting; shared ones live in `modules/core/utils.py` |
+| `services/` or `services.py` | Use cases that combine the above, e.g. `modules/pricing/services/fetch_prices.py` |
+| `tasks.py` | Celery tasks; thin wrappers that run a management command via `modules.scheduling.utils.run_command` |
 | `repositories/` | Clients of external APIs that return schemas and never touch the database |
+| `resources.py` | Spreadsheet import/export columns (django-import-export) of the app's admin lists |
 
 `config/clients.py` builds HTTP clients (timeout, headers, API keys); it has factories, not
 module-level clients. Logging is set up by `config/logging.py` from `[tool.logging]` in
 `pyproject.toml` (level, format, per-logger levels; `LOG_LEVEL` overrides the level), and modules get
-loggers with `config.logging.get_logger(__name__)`. The current time comes only from `core.utils` (`get_local_datetime()`,
+loggers with `config.logging.get_logger(__name__)`. The current time comes only from `modules.core.utils` (`get_local_datetime()`,
 `get_local_date()`, `get_local_time()` in Europe/Warsaw, `get_utc_date()`), never from
 `timezone.now()` or `date.today()`, and tests freeze that one clock with the `frozen_now` fixture. Management
-commands extend `core.commands.CommandMessagesMixin` for styled output. Tests live in the
-top-level `tests/<app>/`.
+commands extend `modules.core.commands.CommandMessagesMixin` for styled output. Tests live in the
+top-level `tests/modules/<app>/` (mirroring `modules/`).
 
 ## Checks
 
@@ -252,7 +287,7 @@ top-level `tests/<app>/`.
 uv run ruff check .
 uv run ruff format .
 uv run ty check
-uv run pytest          # needs the database from `docker compose up -d db`
+uv run pytest          # needs the database from `docker compose up -d postgres`
 uv run pytest --cov    # with branch coverage; fails below 90%
 ```
 
@@ -268,7 +303,7 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `SECRET_KEY` | required | Long random string in production |
-| `DATABASE_URL` | required | e.g. `postgres://user:pass@db:5432/invest_tracker` |
+| `DATABASE_URL` | required | e.g. `postgres://user:pass@postgres:5432/invest_tracker` |
 | `DEBUG` | `False` | |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
 | `CSRF_TRUSTED_ORIGINS` | empty | e.g. `https://invest.example.com` |

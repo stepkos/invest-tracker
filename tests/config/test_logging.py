@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from config.logging import DEFAULT_FORMAT, get_logger, load_config, setup_logging
+from config.logging import DEFAULT_FORMAT, LoggingConfig, get_logger, load_config, setup_logging
 
 
 @pytest.fixture(autouse=True)
@@ -27,17 +27,17 @@ def write_pyproject(tmp_path: Path, body: str) -> Path:
 def test_project_config_is_read_from_pyproject() -> None:
     config = load_config()
 
-    assert config["level"] == "INFO"
-    assert config["loggers"]["httpx"] == "WARNING"
+    assert config.level == "INFO"
+    assert config.loggers["httpx"] == "WARNING"
 
 
 @pytest.mark.parametrize("body", [None, "not = [valid toml", "[tool.ruff]\n"])
-def test_missing_or_broken_config_is_empty(tmp_path: Path, body: str | None) -> None:
+def test_missing_or_broken_config_uses_defaults(tmp_path: Path, body: str | None) -> None:
     path = tmp_path / "pyproject.toml"
     if body is not None:
         path.write_text(body)
 
-    assert load_config(path) == {}
+    assert load_config(path) == LoggingConfig()
 
 
 def test_setup_applies_level_format_and_logger_levels(tmp_path: Path) -> None:

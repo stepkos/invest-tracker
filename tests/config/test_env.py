@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from config.env import AppSettings
 
-REQUIRED = {"SECRET_KEY": "s3cret", "DATABASE_URL": "postgres://u:p@db:5432/app"}
+REQUIRED = {"SECRET_KEY": "s3cret", "DATABASE_URL": "postgres://u:p@postgres:5432/app"}
 
 
 @pytest.fixture

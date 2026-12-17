@@ -9,6 +9,7 @@ import datetime as dt
 import dj_database_url
 from django.templatetags.static import static
 from django.urls import reverse_lazy
+from import_export.formats.base_formats import CSV, XLSX
 
 from config.env import BASE_DIR, AppSettings
 from config.logging import setup_logging
@@ -23,6 +24,7 @@ CSRF_TRUSTED_ORIGINS = app_settings.csrf_trusted_origins
 
 INSTALLED_APPS = [
     "unfold",
+    "unfold.contrib.import_export",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -31,13 +33,15 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django_celery_beat",
     "django_celery_results",
-    "core",
-    "portfolio",
-    "pricing",
-    "bonds",
-    "valuation",
-    "dashboard",
-    "scheduling",
+    "import_export",
+    "modules.core",
+    "modules.portfolio",
+    "modules.pricing",
+    "modules.bonds",
+    "modules.valuation",
+    "modules.dashboard",
+    "modules.scheduling",
+    "modules.backup",
 ]
 
 MIDDLEWARE = [
@@ -129,6 +133,11 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False  # keep the format from config.logging
 DJANGO_CELERY_BEAT_TZ_AWARE = USE_TZ
 
+# Spreadsheet import and export on admin lists (django-import-export): CSV and Excel only,
+# each import in one transaction and previewed before it is saved.
+IMPORT_EXPORT_FORMATS = [CSV, XLSX]
+IMPORT_EXPORT_USE_TRANSACTIONS = True
+
 UNFOLD = {
     "SITE_TITLE": "Invest Tracker",
     "SITE_HEADER": "Invest Tracker",
@@ -155,7 +164,7 @@ UNFOLD = {
     ],
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,
-    "DASHBOARD_CALLBACK": "dashboard.views.dashboard_callback",
+    "DASHBOARD_CALLBACK": "modules.dashboard.views.dashboard_callback",
     "ENVIRONMENT": "config.unfold.environment",
     "ENVIRONMENT_TITLE_PREFIX": "config.unfold.environment_title_prefix",
     "COMMAND": {"search_models": True, "show_history": True},

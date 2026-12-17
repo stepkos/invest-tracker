@@ -8,7 +8,10 @@ The level and format live next to the rest of the tool config; `LOG_LEVEL` (see
 import logging
 import tomllib
 from pathlib import Path
-from typing import TypedDict
+
+from pydantic import Field
+
+from modules.core.schemas import BaseFrozenSchema
 
 PYPROJECT_PATH = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
@@ -16,20 +19,22 @@ DEFAULT_LEVEL = "INFO"
 DEFAULT_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
 
-class LoggingConfig(TypedDict, total=False):
-    level: str
-    format: str
-    loggers: dict[str, str]
+class LoggingConfig(BaseFrozenSchema):
+    """`[tool.logging]` of pyproject.toml; keys left out there take the defaults."""
+
+    level: str = DEFAULT_LEVEL
+    format: str = DEFAULT_FORMAT
+    loggers: dict[str, str] = Field(default_factory=dict)
 
 
 def load_config(path: Path = PYPROJECT_PATH) -> LoggingConfig:
-    """Load logging configuration from pyproject.toml; empty when missing or unreadable."""
+    """Load logging configuration from pyproject.toml; defaults when missing or unreadable."""
     try:
         with path.open("rb") as file:
             data = tomllib.load(file)
     except OSError, tomllib.TOMLDecodeError:
-        return {}
-    return data.get("tool", {}).get("logging", {})
+        return LoggingConfig()
+    return LoggingConfig.model_validate(data.get("tool", {}).get("logging", {}))
 
 
 def setup_logging(level: str | None = None, path: Path = PYPROJECT_PATH) -> None:
@@ -37,11 +42,11 @@ def setup_logging(level: str | None = None, path: Path = PYPROJECT_PATH) -> None
     logging_config = load_config(path)
 
     logging.basicConfig(
-        level=level or logging_config.get("level", DEFAULT_LEVEL),
-        format=logging_config.get("format", DEFAULT_FORMAT),
+        level=level or logging_config.level,
+        format=logging_config.format,
         force=True,
     )
-    for name, logger_level in logging_config.get("loggers", {}).items():
+    for name, logger_level in logging_config.loggers.items():
         logging.getLogger(name).setLevel(logger_level)
 
 
