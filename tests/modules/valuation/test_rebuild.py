@@ -14,8 +14,15 @@ from modules.pricing.models import PricePoint
 from modules.valuation.models import DailyValuation
 from modules.valuation.schemas import MissingValue
 from modules.valuation.services.rebuild import rebuild_valuations
+from modules.valuation.utils import days_between
 from tests.helpers import TODAY
-from tests.modules.portfolio.factories import AssetFactory, HoldingFactory, SnapshotLineFactory
+from tests.modules.portfolio.factories import (
+    AssetFactory,
+    HoldingFactory,
+    LocationFactory,
+    SnapshotLineFactory,
+    snapshot_with_lines,
+)
 from tests.modules.valuation.conftest import FIRST_SNAPSHOT, LAST_PRICE_DAY, SECOND_SNAPSHOT
 
 pytestmark = pytest.mark.django_db
@@ -209,3 +216,53 @@ def test_total_is_the_sum_of_positions(
                 Decimal(0),
             ) == totals.get(day, Decimal(0))
         transaction.set_rollback(True)
+
+
+def test_one_asset_in_two_places_counts_each_missing_day_once(frozen_now: dt.datetime) -> None:
+    gold = AssetFactory.create(gold_gram=True, name="Gold")
+    at_home = HoldingFactory.create(asset=gold, location=LocationFactory.create(name="Home"))
+    in_bank = HoldingFactory.create(asset=gold, location=LocationFactory.create(name="Bank"))
+    first_day = TODAY - dt.timedelta(days=2)
+    snapshot_with_lines(first_day, {at_home: "1", in_bank: "2"})
+
+    report = rebuild_valuations()
+
+    assert report.missing == [
+        MissingValue(
+            asset="Gold", reason="no price yet", first_day=first_day, last_day=TODAY, days=3
+        )
+    ]
+    assert DailyValuation.objects.without_value().count() == 6
+
+
+def test_holding_sold_and_bought_back_has_no_rows_in_between(
+    portfolio: dict[str, Holding],
+) -> None:
+    bought_back = dt.date(2026, 11, 30)
+    snapshot_with_lines(
+        bought_back,
+        {portfolio["nvda"]: "3", portfolio["eur"]: "50", portfolio["pln"]: "1000"},
+    )
+
+    rebuild_valuations()
+
+    eur_days = set(
+        DailyValuation.objects.filter(holding=portfolio["eur"]).values_list("date", flat=True)
+    )
+    assert not eur_days & set(days_between(SECOND_SNAPSHOT, bought_back - dt.timedelta(days=1)))
+    assert eur_days >= set(days_between(bought_back, TODAY))
+    assert value(portfolio["eur"], bought_back) == Decimal("212.50")
+    assert value(portfolio["eur"], TODAY) == Decimal("212.50")
+
+
+def test_missing_weekday_price_uses_the_day_before(portfolio: dict[str, Holding]) -> None:
+    monday, tuesday = dt.date(2026, 11, 23), dt.date(2026, 11, 24)
+    PricePoint.objects.filter(asset=portfolio["nvda"].asset, date=tuesday).delete()
+    monday_close = PricePoint.objects.get(asset=portfolio["nvda"].asset, date=monday).close
+
+    report = rebuild_valuations()
+
+    row = DailyValuation.objects.get(holding=portfolio["nvda"], date=tuesday)
+    assert (row.price, row.price_date) == (monday_close, monday)
+    assert row.value_pln == quantize(3 * monday_close * 4, 2)
+    assert report.missing == []

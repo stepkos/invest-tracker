@@ -9,7 +9,12 @@ from django.core.management import CommandError, call_command
 from modules.portfolio.constants import PriceSource
 from modules.pricing.models import FxRate, PricePoint
 from tests.helpers import TODAY
-from tests.modules.portfolio.factories import AssetFactory, SnapshotFactory
+from tests.modules.portfolio.factories import (
+    AssetFactory,
+    HoldingFactory,
+    SnapshotFactory,
+    snapshot_with_lines,
+)
 from tests.modules.pricing.fakes import StaticRepository, repository_set, weekdays
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("frozen_now")]
@@ -80,6 +85,17 @@ def test_warnings_are_printed(repositories: dict[PriceSource, StaticRepository])
     out, _ = fetch("--source", "yahoo")
 
     assert "Nvidia is quoted in GBP" in out
+
+
+def test_assets_left_without_value_are_printed(
+    repositories: dict[PriceSource, StaticRepository],
+) -> None:
+    gold = HoldingFactory.create(asset=AssetFactory.create(gold_gram=True, name="Gold"))
+    snapshot_with_lines(dt.date(2026, 12, 4), {gold: "10"})
+
+    out, _ = fetch("--source", "yahoo")
+
+    assert "Gold: no price yet, no value on 3 days (2026-12-04 to 2026-12-06)." in out
 
 
 @pytest.mark.parametrize(

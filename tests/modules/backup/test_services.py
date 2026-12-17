@@ -5,11 +5,13 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.core.exceptions import ValidationError
 
 from modules.backup.schemas import PortfolioBackup
 from modules.backup.services import (
     BackupImportError,
     export_portfolio,
+    format_validation_error,
     import_portfolio,
     parse_backup,
 )
@@ -19,6 +21,7 @@ from modules.pricing.models import FxRate, PricePoint
 from modules.valuation.models import DailyValuation
 from tests.helpers import NOW
 from tests.modules.backup.conftest import FIRST_SNAPSHOT, SECOND_SNAPSHOT
+from tests.modules.portfolio.factories import LocationFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -205,3 +208,32 @@ def test_parse_backup_rejects_non_json() -> None:
         parse_backup(b"not json")
 
     assert error.value.problems[0].startswith("file: Invalid JSON")
+
+
+def test_snapshot_lines_of_unknown_holdings_are_reported(portfolio: dict[str, Holding]) -> None:
+    LocationFactory.create(name="Safe")
+    backup = export_portfolio()
+    first, second = backup.snapshots[0].lines[:2]
+    first.asset = "Missing"
+    second.location = "Safe"
+
+    with pytest.raises(BackupImportError) as error:
+        import_portfolio(backup)
+
+    assert error.value.problems == [
+        f"Snapshots ({FIRST_SNAPSHOT}): no asset with name Missing.",
+        f"Snapshots ({FIRST_SNAPSHOT}): no holding with asset {second.asset}, "
+        f"wallet_label {second.wallet_label}, location Safe.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (ValidationError("Bad file."), "Bad file."),
+        (ValidationError({"name": ["Required."]}), "name: Required."),
+        (ValidationError({"__all__": ["Pick one."], "color": ["Bad."]}), "Pick one.; color: Bad."),
+    ],
+)
+def test_format_validation_error(error: ValidationError, expected: str) -> None:
+    assert format_validation_error(error) == expected
