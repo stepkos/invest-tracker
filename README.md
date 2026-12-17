@@ -325,6 +325,6 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
-| `FLOWER_URL` | empty | Sidebar link to Flower; Docker Compose sets `http://localhost:5555` |
+| `FLOWER_URL` | empty | Sidebar link to Flower; `.env.example` sets `http://localhost:5555` |
 | `FETCH_PRICES_ON_STARTUP` | `False` | Queue a missed daily price sync when the server container starts |
 | `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |
