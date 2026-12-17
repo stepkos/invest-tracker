@@ -310,21 +310,42 @@ CI runs the same checks on every pull request, plus a Docker image build.
 
 ## Configuration
 
-All settings come from environment variables (or a `.env` file). They are declared in one
-typed class, [`config/env.py`](config/env.py) (`AppSettings`, pydantic-settings): the app refuses
-to start with a clear error if a required variable is missing or a value has the wrong type.
-To add a variable, add a field there and read it in `config/settings.py`.
+All settings come from environment variables. They are declared in one typed class,
+[`config/env.py`](config/env.py) (`AppSettings`, pydantic-settings): the app refuses to start
+with a clear error if a required variable is missing or a value has the wrong type. To add a
+variable, add a field there, read it in `config/settings.py`, and list it in `.env.example`
+and the table below.
 
-| Variable | Default | Notes |
-| --- | --- | --- |
-| `SECRET_KEY` | required | Long random string in production |
-| `DATABASE_URL` | required | e.g. `postgres://user:pass@postgres:5432/invest_tracker` |
-| `DEBUG` | `False` | |
-| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
-| `CSRF_TRUSTED_ORIGINS` | empty | e.g. `https://invest.example.com` |
-| `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
-| `SECURE_HSTS_SECONDS` | `0` | |
-| `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
-| `FLOWER_URL` | empty | Sidebar link to Flower; Docker Compose sets `http://localhost:5555` |
-| `FETCH_PRICES_ON_STARTUP` | `False` | Queue a missed daily price sync when the server container starts |
-| `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |
+Where a value comes from, highest first:
+
+- **Django on the host** (`runserver`, `pytest`, `celery`): shell variable > `.env` > default in
+  `config/env.py`.
+- **Docker Compose containers**: `environment:` in `compose.yaml` > `.env` (via `env_file`) >
+  default in `config/env.py`. The `${VAR:-default}` values in `compose.yaml` take a shell
+  variable first, then `.env`, then the default written there.
+- **CI** has no `.env`: the `test` job sets `SECRET_KEY` and `DATABASE_URL`, the `docker` job
+  sets `SECRET_KEY` and `DEBUG=False` and gets the rest from `compose.yaml`.
+
+`compose.yaml` sets only what must differ inside the containers (the `postgres` and `redis`
+host names) and the development defaults that let the stack start without a `.env`.
+`.env.example` sets what local development needs and lists every other variable commented
+out with its default. A dash means the layer does not set it.
+
+| Variable | `config/env.py` | `.env.example` | `compose.yaml` | Notes |
+| --- | --- | --- | --- | --- |
+| `SECRET_KEY` | required | `dev-secret-key` | `${SECRET_KEY:-dev-secret-key}` | Long random string in production |
+| `DATABASE_URL` | required | `postgres://…@localhost:5432/invest_tracker` | built from `POSTGRES_*` with host `postgres` | |
+| `DEBUG` | `False` | `True` | `${DEBUG:-True}` | |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | (default) | - | Comma-separated |
+| `CSRF_TRUSTED_ORIGINS` | empty | (example) | - | Comma-separated, e.g. `https://invest.example.com` |
+| `SECURE_SSL_REDIRECT` | `True` | (default) | - | Only when not `DEBUG`; turn off if the proxy already redirects |
+| `SECURE_HSTS_SECONDS` | `0` | (default) | - | Only when not `DEBUG`; `0` disables HSTS |
+| `LOG_LEVEL` | unset: `[tool.logging] level` (`INFO`) | (`INFO`) | - | Overrides the level from pyproject.toml |
+| `CELERY_BROKER_URL` | `redis://localhost:6379/0` | (default) | `redis://redis:6379/0` | |
+| `FLOWER_URL` | unset | `http://localhost:5555` | `${FLOWER_URL:-http://localhost:5555}` | Sidebar link to Flower; leave unset on the server |
+| `FETCH_PRICES_ON_STARTUP` | `False` | (default) | - | Queue a missed daily price sync when the server container starts |
+| `COINGECKO_API_KEY` | unset | (empty) | - | Optional CoinGecko Demo key; crypto prices work without it |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | not read | `invest_tracker` | `${POSTGRES_…:-invest_tracker}` | Used by Compose for the `postgres` service and `DATABASE_URL` |
+| `RUN_MIGRATIONS` | not read | - | `0` for the Celery services | Read by `docker-entrypoint.sh`; unset runs `migrate` and the price catch-up |
+
+"(default)" and "(example)" mean the line is commented out in `.env.example`.

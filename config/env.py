@@ -1,7 +1,8 @@
 """Typed interface for every environment variable the app reads.
 
 This is the single place to look up, add or document configuration. Values come from
-the process environment first, then from a `.env` file in the project root. Field names
+the process environment first, then from a `.env` file in the project root, then from the
+defaults below. The README table shows each variable on every layer. Field names
 map to upper-case variable names (`database_url` -> `DATABASE_URL`).
 """
 

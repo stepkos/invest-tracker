@@ -1,15 +1,17 @@
 x-app: &app
   build: .
+  # .env (optional) holds the settings; see .env.example.
   env_file:
     - path: .env
       required: false
+  # Only what must differ inside the containers, plus dev defaults so the stack starts
+  # without a .env (as in CI). Shell variables win over .env for the ${...} values.
   environment: &app-env
     SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
     DEBUG: ${DEBUG:-True}
     DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@postgres:5432/${POSTGRES_DB:-invest_tracker}
     CELERY_BROKER_URL: redis://redis:6379/0
     FLOWER_URL: ${FLOWER_URL:-http://localhost:5555}
-    FETCH_PRICES_ON_STARTUP: ${FETCH_PRICES_ON_STARTUP:-False}
 
 # celery-worker, celery-beat and celery-flower wait until server has run the migrations.
 x-celery: &celery
