@@ -14,7 +14,7 @@ from modules.bonds.services.formula import MissingInflationError, bond_quote, pe
 from modules.bonds.utils import add_years
 from tests.helpers import load_json
 
-# CPI y/y readings used by the EDO cases (test data, not GUS figures).
+# CPI y/y readings used by the EDO cases without their own (test data, not GUS figures).
 INFLATION = {(2026, 1): Decimal("4.90"), (2027, 1): Decimal("-0.50")}
 
 days = st.dates(min_value=dt.date(2020, 1, 1), max_value=dt.date(2040, 12, 31))
@@ -38,7 +38,14 @@ def test_golden_values(case: dict[str, Any]) -> None:
         early_redemption_fee=Decimal(terms["early_redemption_fee"]),
     )
 
-    quote = bond_quote(bond, dt.date.fromisoformat(case["day"]), INFLATION)
+    inflation = INFLATION
+    if "inflation" in case:
+        inflation = {
+            (int(month[:4]), int(month[5:])): Decimal(cpi_yoy)
+            for month, cpi_yoy in case["inflation"].items()
+        }
+
+    quote = bond_quote(bond, dt.date.fromisoformat(case["day"]), inflation)
 
     assert quote.model_dump() == {key: Decimal(value) for key, value in case["expected"].items()}
 
@@ -78,12 +85,15 @@ def test_without_a_fee_redeeming_costs_nothing() -> None:
 
 
 @st.composite
-def edo_bonds(draw: st.DrawFn) -> tuple[BondSeries, dict[tuple[int, int], Decimal]]:
+def bonds(draw: st.DrawFn) -> tuple[BondSeries, dict[tuple[int, int], Decimal]]:
+    """EDO or TOS terms with CPI readings for every month the EDO periods can read."""
+    bond_type = draw(st.sampled_from([BondType.EDO, BondType.TOS]))
+    margin = draw(st.decimals(min_value=0, max_value=3, places=2))
     bond = series(
-        bond_type=BondType.EDO,
+        bond_type=bond_type,
         purchase_date=draw(st.dates(min_value=dt.date(2020, 1, 1), max_value=dt.date(2030, 1, 1))),
         first_year_rate=draw(rates),
-        margin=draw(st.decimals(min_value=0, max_value=3, places=2)),
+        margin=margin if bond_type == BondType.EDO else None,
         early_redemption_fee=draw(st.decimals(min_value=0, max_value=5, places=2)),
     )
     # One reading per year is enough: each yearly period reads one month.
@@ -94,7 +104,7 @@ def edo_bonds(draw: st.DrawFn) -> tuple[BondSeries, dict[tuple[int, int], Decima
     return bond, inflation
 
 
-@given(bond=edo_bonds(), first=days, second=days)
+@given(bond=bonds(), first=days, second=days)
 def test_value_never_drops_and_never_below_face_value(
     bond: tuple[BondSeries, dict[tuple[int, int], Decimal]], first: dt.date, second: dt.date
 ) -> None:
@@ -107,7 +117,7 @@ def test_value_never_drops_and_never_below_face_value(
     assert NOMINAL_PLN <= before.price <= after.price
 
 
-@given(bond=edo_bonds(), day=days)
+@given(bond=bonds(), day=days)
 def test_rate_never_below_margin_and_fee_never_above_interest(
     bond: tuple[BondSeries, dict[tuple[int, int], Decimal]], day: dt.date
 ) -> None:

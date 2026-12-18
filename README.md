@@ -99,10 +99,15 @@ quantity (from the latest snapshot on or before the day, in the price unit: oz <
 ```
 
 rounded to grosze. Cash is priced at 1 in its own currency. Weekends and holidays reuse the
-last close and rate; `price_date` shows which day a price came from. A holding missing from
-a snapshot (or at zero) has no row from that snapshot on. When a price or rate is not
-available yet, the row is kept with an empty value and the rebuild reports the gap. Treasury
-bonds are priced by a formula (below) instead of a fetched price.
+last close and rate; `price_date` and `fx_rate_date` show which day they came from. A holding
+missing from a snapshot (or at zero) has no row from that snapshot on. When a price or rate
+is not available yet, the row is kept with an empty value and the rebuild reports the gap.
+Treasury bonds are priced by a formula (below) instead of a fetched price.
+
+A reused price or rate older than its limit (`STALE_PRICE_DAYS` in
+`modules/valuation/constants.py`: 7 days for Yahoo and NBP, 2 for CoinGecko; none for manual
+prices) is stale: the rebuild prints one warning per asset price and per currency rate, and
+the dashboard and the sidebar badges point it out.
 
 Values are stored per holding and day in `DailyValuation`, so the history chart is one query.
 They are rebuilt:
@@ -157,8 +162,9 @@ broker. In Docker Compose:
 | --- | --- | --- |
 | `pricing.fetch_prices` | "Daily price sync", every day 22:30 Europe/Warsaw | `fetch_prices`, then rebuilds values |
 | `valuation.rebuild_valuations` | "Rebuild all valuations", disabled | `rebuild_valuations` |
+| `pricing.catch_up_prices` | "Catch up missed price sync", one-off, every 1 second, disabled | `catch_up_prices --force`: queues `fetch_prices` if the daily sync was missed |
 
-Both schedules are created by the first `migrate` and edited in the admin under
+The schedules and periodic tasks are defined in `modules/scheduling/constants.py`, created by the first `migrate` and edited in the admin under
 **Periodic Tasks > Periodic tasks**: change the crontab, enable or disable, or add a schedule
 of your own. Task kwargs mirror the command options, e.g. `{"start": "2026-01-01",
 "sources": ["yahoo"]}` for `fetch_prices --from 2026-01-01 --source yahoo`, or
@@ -168,6 +174,16 @@ without a restart.
 To run a task now, open its row menu (or the task page) and click **Run now**; the selected-rows
 action "Run selected tasks" does the same for several. It goes to the worker, so it needs the
 `celery-worker` container running.
+
+**Catch-up on start.** When the server container starts (after `migrate`),
+`python manage.py catch_up_prices` queues `pricing.fetch_prices` if the daily sync was
+missed, e.g. the app was down at 22:30. Prices count as current when the newest fetched
+price or FX rate is from today once the sync time has passed, otherwise from yesterday
+(Friday on weekends). The sync time is read from the "Daily price sync" crontab, so an
+edit in the admin moves it too. It is off by default; set `FETCH_PRICES_ON_STARTUP=True`
+(e.g. in `.env` or the deployment's variables) to turn it on. `--force` checks regardless.
+To run the same check by hand, use **Run now** on "Catch up missed price sync", or tick its
+**Enabled**: as a one-off task on a 1-second interval, beat runs it once and disables it again.
 
 Every run is stored under **Celery Results > Task results** with its status, worker and
 times, and its **Output**: everything the command printed plus the log records written while it
@@ -216,6 +232,8 @@ Badges (`modules/dashboard/badges.py`) show only when something needs a look:
 | --- | --- |
 | Snapshots | days since the last snapshot, once it is over 90 days old |
 | Daily values | holdings without a value on the last valued day |
+| Prices | assets valued with a stale price on the last valued day (older than 7 days for Yahoo and NBP, 2 for CoinGecko) |
+| FX rates | currencies whose NBP rate is older than 7 days on the last valued day |
 | Inflation (CPI) | `due` when EDO bonds are held and the reading this month's interest periods need is missing |
 | Task results | Celery runs that failed in the last 7 days |
 
@@ -295,7 +313,8 @@ CI runs the same checks on every pull request, plus a Docker image build.
 
 ## Configuration
 
-All settings come from environment variables (or a `.env` file). They are declared in one
+All settings come from environment variables (or a `.env` file; `.env.example` for local
+development and `.env.ci` for CI list the same variables, and an empty value means the default). They are declared in one
 typed class, [`config/env.py`](config/env.py) (`AppSettings`, pydantic-settings): the app refuses
 to start with a clear error if a required variable is missing or a value has the wrong type.
 To add a variable, add a field there and read it in `config/settings.py`.
@@ -303,12 +322,15 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `SECRET_KEY` | required | Long random string in production |
-| `DATABASE_URL` | required | e.g. `postgres://user:pass@postgres:5432/invest_tracker` |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | required | `localhost`/`5432` on the host; Compose sets host `postgres` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | required | Also create the database in the `postgres` container |
+| `REDIS_HOST`, `REDIS_PORT` | required | Celery broker; `localhost`/`6379` on the host; Compose sets host `redis` |
 | `DEBUG` | `False` | |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
 | `CSRF_TRUSTED_ORIGINS` | empty | e.g. `https://invest.example.com` |
 | `SECURE_SSL_REDIRECT` | `True` when not `DEBUG` | Turn off if the proxy already redirects |
 | `SECURE_HSTS_SECONDS` | `0` | |
 | `COINGECKO_API_KEY` | empty | Optional CoinGecko Demo key; crypto prices work without it |
-| `FLOWER_URL` | empty | Sidebar link to Flower; Docker Compose sets `http://localhost:5555` |
+| `FLOWER_URL` | empty | Sidebar link to Flower; `.env.example` sets `http://localhost:5555` |
+| `FETCH_PRICES_ON_STARTUP` | `False` | Queue a missed daily price sync when the server container starts |
 | `LOG_LEVEL` | `[tool.logging] level` (`INFO`) | Overrides the level from pyproject.toml |

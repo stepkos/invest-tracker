@@ -8,8 +8,10 @@ from django_celery_results.models import TaskResult
 
 from modules.dashboard import badges
 from modules.portfolio.models import Holding
+from modules.valuation.models import DailyValuation
 from tests.helpers import NOW, TODAY
 from tests.modules.bonds.factories import BondSeriesFactory, InflationReadingFactory
+from tests.modules.dashboard.conftest import LAST_DAY
 from tests.modules.portfolio.factories import SnapshotFactory
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("frozen_now")]
@@ -66,3 +68,34 @@ def test_inflation_due_only_with_inflation_indexed_bonds() -> None:
     # December 2026 periods use the October reading.
     InflationReadingFactory.create(year=2026, month=10)
     assert badges.inflation_due(REQUEST) is None
+
+
+def test_stale_prices_counts_assets_on_the_last_day(valued_holdings: dict[str, Holding]) -> None:
+    assert badges.stale_prices(REQUEST) is None
+
+    DailyValuation.objects.filter(holding=valued_holdings["etf"], date=LAST_DAY).update(
+        price_date=LAST_DAY - dt.timedelta(days=8)
+    )
+
+    assert badges.stale_prices(REQUEST) == "1"
+
+
+def test_stale_prices_hidden_without_values() -> None:
+    assert badges.stale_prices(REQUEST) is None
+
+
+def test_stale_fx_rates_counts_currencies_on_the_last_day(
+    valued_holdings: dict[str, Holding],
+) -> None:
+    assert badges.stale_fx_rates(REQUEST) is None
+
+    DailyValuation.objects.filter(date=LAST_DAY).exclude(holding=valued_holdings["pln"]).update(
+        price_currency="USD", fx_rate_date=LAST_DAY - dt.timedelta(days=8)
+    )
+
+    assert badges.stale_fx_rates(REQUEST) == "1"
+    assert badges.stale_prices(REQUEST) is None
+
+
+def test_stale_fx_rates_hidden_without_values() -> None:
+    assert badges.stale_fx_rates(REQUEST) is None

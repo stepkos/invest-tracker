@@ -40,6 +40,24 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
         .dashboard-table .num { font-variant-numeric: tabular-nums; text-align: right; }
         .dashboard-legend td { padding: 4px 6px; }
         .dashboard-legend .num { font-variant-numeric: tabular-nums; text-align: right; }
+        /* Unfold's prebuilt Tailwind has no amber utilities, so the stale-price warning is styled here. */
+        .dashboard-stale { color: #b45309; }
+        html.dark .dashboard-stale { color: #f59e0b; }
+        .dashboard-notice {
+            align-items: center;
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            border-radius: 6px;
+            color: #92400e;
+            display: flex;
+            gap: 8px;
+            padding: 12px 16px;
+        }
+        html.dark .dashboard-notice {
+            background: rgb(245 158 11 / 0.1);
+            border-color: rgb(245 158 11 / 0.4);
+            color: #fbbf24;
+        }
     </style>
 {% endblock %}
 
@@ -106,10 +124,20 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                         <p class="font-semibold text-3xl tabular-nums text-font-important-light dark:text-font-important-dark">
                             {{ dashboard.holdings|length }}
                         </p>
-                        <p class="text-subtle">All priced on this day.</p>
+                        <p class="text-subtle">{% if dashboard.stale_count %}All priced, {{ dashboard.stale_count }} with an old price or rate.{% else %}All priced on this day.{% endif %}</p>
                     {% endcomponent %}
                 {% endif %}
             </div>
+
+            {% if dashboard.stale_count %}
+                <div class="dashboard-notice" role="status">
+                    <span class="material-symbols-outlined">schedule</span>
+                    <span>
+                        {{ dashboard.stale_count }} holding{{ dashboard.stale_count|pluralize }} valued with an old price or FX rate.
+                        The value uses the last known one; the dates are highlighted in the holdings table.
+                    </span>
+                </div>
+            {% endif %}
 
             {% component "unfold/components/card.html" with title="Portfolio value" description="Total of all holdings per day, in PLN" %}
                 <div class="dashboard-chart dashboard-chart--history">
@@ -178,7 +206,18 @@ which reads every <canvas class="chart"> and resolves var(--...) colors from :ro
                                     <td class="num">
                                         {% if row.price is not None %}
                                             {{ row.price|floatformat:"-4g" }} <span class="text-subtle text-xs">{{ row.price_currency }}</span>
-                                            {% if row.price_date != dashboard.as_of %}<div class="text-xs text-subtle">{{ row.price_date|date:"j M" }}</div>{% endif %}
+                                            {% if row.stale_price %}
+                                                <div class="dashboard-stale text-xs font-medium" title="Last price is {{ row.price_age_days }} days old; the value uses it until a newer one is fetched">
+                                                    <span class="material-symbols-outlined align-middle" style="font-size: 14px;">schedule</span>
+                                                    {{ row.price_date|date:"j M Y" }} · {{ row.price_age_days }}d old
+                                                </div>
+                                            {% elif row.price_date != dashboard.as_of %}<div class="text-xs text-subtle">{{ row.price_date|date:"j M" }}</div>{% endif %}
+                                            {% if row.stale_fx_rate %}
+                                                <div class="dashboard-stale text-xs font-medium" title="Last {{ row.price_currency }}/PLN rate is {{ row.fx_rate_age_days }} days old; the value uses it until a newer one is fetched">
+                                                    <span class="material-symbols-outlined align-middle" style="font-size: 14px;">currency_exchange</span>
+                                                    {{ row.price_currency }}/PLN {{ row.fx_rate_date|date:"j M Y" }} · {{ row.fx_rate_age_days }}d old
+                                                </div>
+                                            {% endif %}
                                         {% else %}
                                             <span class="text-red-600">no price</span>
                                         {% endif %}

@@ -142,3 +142,18 @@ def test_snapshot_line_with_unknown_holding_is_an_error() -> None:
     message = str(result.invalid_rows[0].error_dict)
     assert f"No holding {holding.asset.name} / passive / mBank" in message
     assert not SnapshotLine.objects.exists()
+
+
+def test_snapshot_line_without_a_date_is_an_error() -> None:
+    holding = HoldingFactory.create()
+    data = sheet(
+        ["snapshot", "asset", "wallet_label", "location", "quantity"],
+        ["", holding.asset.name, "passive", "XTB", "3"],
+    )
+
+    result = SnapshotLineResource().import_data(data)
+
+    assert result.has_validation_errors()
+    assert "snapshot" in result.invalid_rows[0].error_dict
+    assert not Snapshot.objects.exists()
+    assert not SnapshotLine.objects.exists()

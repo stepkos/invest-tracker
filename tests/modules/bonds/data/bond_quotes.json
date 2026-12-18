@@ -70,5 +70,39 @@
     "series": {"bond_type": "EDO", "purchase_date": "2025-03-15", "first_year_rate": "6.80", "margin": "2.00", "early_redemption_fee": "2.00"},
     "day": "2027-03-15",
     "expected": {"price": "114.17", "rate": "2.00", "redemption_fee": "2.00"}
+  },
+  {
+    "id": "edo-fee-capped-at-interest-earned",
+    "series": {"bond_type": "EDO", "purchase_date": "2026-03-15", "first_year_rate": "6.80", "margin": "2.00", "early_redemption_fee": "3.00"},
+    "day": "2026-03-18",
+    "expected": {"price": "100.06", "rate": "6.80", "redemption_fee": "0.06"}
+  },
+  {
+    "id": "edo-maturity-after-ten-capitalizations-no-fee",
+    "series": {"bond_type": "EDO", "purchase_date": "2026-03-15", "first_year_rate": "6.80", "margin": "2.00", "early_redemption_fee": "3.00"},
+    "inflation": {"2027-01": "3.00", "2028-01": "3.00", "2029-01": "3.00", "2030-01": "3.00", "2031-01": "3.00", "2032-01": "3.00", "2033-01": "3.00", "2034-01": "3.00", "2035-01": "3.00"},
+    "day": "2036-03-15",
+    "expected": {"price": "165.69", "rate": "5.00", "redemption_fee": "0"}
+  },
+  {
+    "id": "edo-after-maturity-stays",
+    "series": {"bond_type": "EDO", "purchase_date": "2026-03-15", "first_year_rate": "6.80", "margin": "2.00", "early_redemption_fee": "3.00"},
+    "inflation": {"2027-01": "3.00", "2028-01": "3.00", "2029-01": "3.00", "2030-01": "3.00", "2031-01": "3.00", "2032-01": "3.00", "2033-01": "3.00", "2034-01": "3.00", "2035-01": "3.00"},
+    "day": "2037-01-01",
+    "expected": {"price": "165.69", "rate": "5.00", "redemption_fee": "0"}
+  },
+  {
+    "id": "edo-leap-day-purchase-366-day-period",
+    "series": {"bond_type": "EDO", "purchase_date": "2024-02-29", "first_year_rate": "7.00", "margin": "1.25", "early_redemption_fee": "2.00"},
+    "inflation": {"2024-12": "4.70", "2025-12": "3.30", "2026-12": "2.10", "2027-12": "2.50"},
+    "day": "2028-02-28",
+    "expected": {"price": "122.49", "rate": "3.35", "redemption_fee": "2.00"}
+  },
+  {
+    "id": "edo-leap-day-purchase-capitalizes-on-29-february",
+    "series": {"bond_type": "EDO", "purchase_date": "2024-02-29", "first_year_rate": "7.00", "margin": "1.25", "early_redemption_fee": "2.00"},
+    "inflation": {"2024-12": "4.70", "2025-12": "3.30", "2026-12": "2.10", "2027-12": "2.50"},
+    "day": "2028-02-29",
+    "expected": {"price": "122.50", "rate": "3.75", "redemption_fee": "2.00"}
   }
 ]

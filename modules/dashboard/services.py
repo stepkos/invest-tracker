@@ -20,6 +20,7 @@ from modules.portfolio.constants import AssetType, Unit
 from modules.portfolio.models import Location, WalletLabel
 from modules.valuation.models import DailyValuation
 from modules.valuation.querysets import DailyValuationQuerySet
+from modules.valuation.utils import is_stale_fx_rate, is_stale_price
 
 
 def build_dashboard(period: HistoryPeriod) -> Dashboard:
@@ -29,6 +30,7 @@ def build_dashboard(period: HistoryPeriod) -> Dashboard:
         return Dashboard(period=period)
     day = DailyValuation.objects.on(as_of)
     total = day.totals_by_date().get(as_of, Decimal(0))
+    holdings = holding_rows(day, total)
     return Dashboard(
         as_of=as_of,
         total_pln=total,
@@ -39,8 +41,9 @@ def build_dashboard(period: HistoryPeriod) -> Dashboard:
             asset_type_breakdown(day, total),
             location_breakdown(day, total),
         ],
-        holdings=holding_rows(day, total),
+        holdings=holdings,
         missing_count=day.without_value().count(),
+        stale_count=sum(row.stale for row in holdings),
         redemption_cost_pln=day.redemption_cost(),
     )
 
@@ -151,6 +154,13 @@ def holding_rows(day: DailyValuationQuerySet, total: Decimal) -> list[HoldingRow
             price=row.price,
             price_currency=row.price_currency,
             price_date=row.price_date,
+            price_age_days=None if row.price_date is None else (row.date - row.price_date).days,
+            stale_price=is_stale_price(row.holding.asset.price_source, row.date, row.price_date),
+            fx_rate_date=row.fx_rate_date,
+            fx_rate_age_days=None
+            if row.fx_rate_date is None
+            else (row.date - row.fx_rate_date).days,
+            stale_fx_rate=is_stale_fx_rate(row.date, row.fx_rate_date),
             value_pln=row.value_pln,
             redemption_cost_pln=row.redemption_cost_pln,
             share=None if row.value_pln is None else share_percent(row.value_pln, total),

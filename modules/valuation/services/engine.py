@@ -47,13 +47,15 @@ class DailySeries[T]:
 
 def fx_rate_on(
     currency: str, day: dt.date, fx_rates: Mapping[str, DailySeries[Decimal]]
-) -> Decimal | None:
-    """PLN per unit of `currency` on `day`: 1 for PLN, else the forward-filled NBP rate."""
+) -> tuple[dt.date, Decimal] | None:
+    """(published day, PLN per unit of `currency`) used on `day`.
+
+    1 on `day` itself for PLN, else the forward-filled NBP rate; None without a rate yet.
+    """
     if currency == BASE_CURRENCY:
-        return Decimal(1)
+        return day, Decimal(1)
     series = fx_rates.get(currency)
-    point = series.at(day) if series is not None else None
-    return None if point is None else point[1]
+    return series.at(day) if series is not None else None
 
 
 def value_in_pln(asset: Asset, quantity: Decimal, price: Decimal, fx_rate: Decimal) -> Decimal:
@@ -80,7 +82,8 @@ def value_position(
                 holding_id=holding_id, date=day, quantity=quantity, missing="no price yet"
             )
         price_date, (price, currency) = point
-    fx_rate = fx_rate_on(currency, day, fx_rates)
+    fx_point = fx_rate_on(currency, day, fx_rates)
+    fx_rate_date, fx_rate = fx_point if fx_point is not None else (None, None)
     position = Position(
         holding_id=holding_id,
         date=day,
@@ -89,6 +92,7 @@ def value_position(
         price_currency=currency,
         price_date=price_date,
         fx_rate=fx_rate,
+        fx_rate_date=fx_rate_date,
     )
     if fx_rate is None:
         return position.model_copy(update={"missing": f"no {currency}/PLN rate yet"})
@@ -118,6 +122,7 @@ def value_bond_position(
             "price_currency": BASE_CURRENCY,
             "price_date": day,
             "fx_rate": Decimal(1),
+            "fx_rate_date": day,
             "value_pln": quantize(quantity * quote.price, VALUE_DECIMALS),
             "redemption_cost_pln": quantize(quantity * quote.redemption_fee, VALUE_DECIMALS),
         }

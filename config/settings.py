@@ -6,7 +6,6 @@ the typed interface for environment variables. See `.env.example` for the full l
 
 import datetime as dt
 
-import dj_database_url
 from django.templatetags.static import static
 from django.urls import reverse_lazy
 from import_export.formats.base_formats import CSV, XLSX
@@ -75,7 +74,14 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
-    "default": dj_database_url.parse(app_settings.database_url),
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": app_settings.postgres_db,
+        "USER": app_settings.postgres_user,
+        "PASSWORD": app_settings.postgres_password.get_secret_value(),
+        "HOST": app_settings.postgres_host,
+        "PORT": app_settings.postgres_port,
+    },
 }
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -113,13 +119,15 @@ setup_logging(level=app_settings.log_level)
 
 # Optional link to the Flower UI in the sidebar (local Docker Compose only).
 FLOWER_URL = app_settings.flower_url
+# Read by the catch_up_prices command, which docker-entrypoint.sh runs on server start.
+FETCH_PRICES_ON_STARTUP = app_settings.fetch_prices_on_startup
 
 COINGECKO_API_KEY = (
     app_settings.coingecko_api_key.get_secret_value() if app_settings.coingecko_api_key else ""
 )
 
 # Celery: Redis broker, schedules and results in the database (edited and read in the admin).
-CELERY_BROKER_URL = app_settings.celery_broker_url
+CELERY_BROKER_URL = app_settings.redis_url
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_RESULT_BACKEND = "django-db"
 CELERY_RESULT_EXTENDED = True  # keep task name, args and worker next to the result

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from modules.pricing.tasks import fetch_prices
+from modules.pricing.tasks import catch_up_prices, fetch_prices
 from modules.valuation.tasks import rebuild_valuations
 
 
@@ -23,6 +23,13 @@ def test_fetch_prices_without_options() -> None:
         fetch_prices.delay()
 
     run.assert_called_once_with("fetch_prices")
+
+
+def test_catch_up_prices_forces_the_check() -> None:
+    with patch("modules.pricing.tasks.run_command", return_value="done") as run:
+        catch_up_prices.delay()
+
+    run.assert_called_once_with("catch_up_prices", "--force")
 
 
 def test_rebuild_valuations_passes_options() -> None:
