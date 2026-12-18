@@ -2,7 +2,7 @@
 
 from celery import shared_task
 
-from modules.scheduling.constants import FETCH_PRICES_TASK
+from modules.scheduling.constants import CATCH_UP_PRICES_TASK, FETCH_PRICES_TASK
 from modules.scheduling.utils import option_args, run_command
 
 
@@ -17,3 +17,12 @@ def fetch_prices(
         *option_args("--to", end),
         *option_args("--source", sources),
     )
+
+
+@shared_task(name=CATCH_UP_PRICES_TASK)
+def catch_up_prices() -> str:
+    """Run `catch_up_prices --force`: queue fetch_prices if the daily sync was missed.
+
+    Started by hand ("Run now"), so it checks whatever FETCH_PRICES_ON_STARTUP says.
+    """
+    return run_command("catch_up_prices", "--force")

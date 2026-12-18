@@ -10,7 +10,7 @@ from django_celery_beat.models import CrontabSchedule, IntervalSchedule, Periodi
 from django_celery_results.models import GroupResult, TaskResult
 
 from modules.scheduling.admin import result_output
-from modules.scheduling.constants import FETCH_PRICES_TASK
+from modules.scheduling.constants import CATCH_UP_PRICES_TASK, FETCH_PRICES_TASK
 from tests.helpers import admin_url
 
 pytestmark = pytest.mark.django_db
@@ -25,6 +25,26 @@ def test_default_schedules_exist() -> None:
     assert (daily.crontab.minute, daily.crontab.hour) == ("30", "22")
     assert str(daily.crontab.timezone) == "Europe/Warsaw"
     assert not rebuild.enabled
+
+
+def test_catch_up_task_is_manual_only() -> None:
+    catch_up = PeriodicTask.objects.get(name="Catch up missed price sync")
+
+    assert catch_up.task == CATCH_UP_PRICES_TASK
+    assert not catch_up.enabled
+    # django-celery-beat needs a schedule: a disabled one-off clocked one, never a crontab.
+    assert (catch_up.crontab, catch_up.interval, catch_up.one_off) == (None, None, True)
+    assert catch_up.clocked is not None
+
+
+def test_run_now_runs_the_catch_up_check(admin_client: Client) -> None:
+    task = PeriodicTask.objects.get(name="Catch up missed price sync")
+
+    with patch("modules.pricing.tasks.run_command", return_value="done") as run:
+        response = admin_client.get(admin_url(PeriodicTask, "run_now", task.pk))
+
+    run.assert_called_once_with("catch_up_prices", "--force")
+    assert response.status_code == 302
 
 
 @pytest.mark.parametrize(
