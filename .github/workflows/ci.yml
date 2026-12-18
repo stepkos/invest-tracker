@@ -41,11 +41,10 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      SECRET_KEY: ci-secret-key
-      DATABASE_URL: postgres://invest_tracker:invest_tracker@localhost:5432/invest_tracker
     steps:
       - uses: actions/checkout@v5
+      - name: Use CI settings
+        run: cp .env.ci .env
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -60,11 +59,10 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     # Smoke test: the production image must start, migrate and pass Django's deploy checks.
-    env:
-      DEBUG: "False"
-      SECRET_KEY: ci-smoke-test-secret-key-that-is-long-and-random-enough-0123456789
     steps:
       - uses: actions/checkout@v5
+      - name: Use CI settings
+        run: cp .env.ci .env
       - name: Build image
         run: docker build -t invest-tracker:ci .
       - name: Start the stack

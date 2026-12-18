@@ -2,7 +2,8 @@
 
 This is the single place to look up, add or document configuration. Values come from
 the process environment first, then from a `.env` file in the project root. Field names
-map to upper-case variable names (`database_url` -> `DATABASE_URL`).
+map to upper-case variable names (`postgres_host` -> `POSTGRES_HOST`). Empty values count as
+unset, so `.env` files can list every variable and leave the optional ones blank.
 """
 
 from pathlib import Path
@@ -22,12 +23,17 @@ class AppSettings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,
+        env_ignore_empty=True,
     )
 
     secret_key: SecretStr = Field(description="Django SECRET_KEY; long and random in production.")
-    database_url: str = Field(
-        description="Database URL, e.g. postgres://user:pass@postgres:5432/invest_tracker.",
+    postgres_db: str = Field(description="PostgreSQL database name.")
+    postgres_user: str = Field(description="PostgreSQL user.")
+    postgres_password: SecretStr = Field(description="PostgreSQL password.")
+    postgres_host: str = Field(
+        description="PostgreSQL host: `localhost` on the host, `postgres` inside Docker Compose.",
     )
+    postgres_port: int = Field(description="PostgreSQL port, usually 5432.")
     debug: bool = Field(
         default=False,
         description="Development mode: detailed error pages and no HTTPS-only cookies.",
@@ -53,10 +59,10 @@ class AppSettings(BaseSettings):
         default=None,
         description="Optional CoinGecko Demo API key; prices are fetched keyless without it.",
     )
-    celery_broker_url: str = Field(
-        default="redis://localhost:6379/0",
-        description="Celery broker (Redis) URL; use host `redis` inside Docker Compose.",
+    redis_host: str = Field(
+        description="Celery broker (Redis) host: `localhost` locally, `redis` in Docker Compose.",
     )
+    redis_port: int = Field(description="Redis port, usually 6379.")
     flower_url: str | None = Field(
         default=None,
         description="Flower URL for the admin sidebar link, e.g. http://localhost:5555.",
@@ -72,6 +78,11 @@ class AppSettings(BaseSettings):
         default=None,
         description="Root logger level; overrides `[tool.logging] level` in pyproject.toml.",
     )
+
+    @property
+    def redis_url(self) -> str:
+        """Celery broker URL built from REDIS_HOST and REDIS_PORT."""
+        return f"redis://{self.redis_host}:{self.redis_port}/0"
 
     @field_validator("allowed_hosts", "csrf_trusted_origins", mode="before")
     @classmethod
