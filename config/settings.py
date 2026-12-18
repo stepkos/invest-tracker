@@ -127,7 +127,7 @@ COINGECKO_API_KEY = (
 )
 
 # Celery: Redis broker, schedules and results in the database (edited and read in the admin).
-CELERY_BROKER_URL = f"redis://{app_settings.redis_host}:{app_settings.redis_port}/0"
+CELERY_BROKER_URL = app_settings.redis_url
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_RESULT_BACKEND = "django-db"
 CELERY_RESULT_EXTENDED = True  # keep task name, args and worker next to the result

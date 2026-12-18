@@ -79,6 +79,11 @@ class AppSettings(BaseSettings):
         description="Root logger level; overrides `[tool.logging] level` in pyproject.toml.",
     )
 
+    @property
+    def redis_url(self) -> str:
+        """Celery broker URL built from REDIS_HOST and REDIS_PORT."""
+        return f"redis://{self.redis_host}:{self.redis_port}/0"
+
     @field_validator("allowed_hosts", "csrf_trusted_origins", mode="before")
     @classmethod
     def split_comma_list(cls, value: object) -> object:

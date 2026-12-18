@@ -80,3 +80,10 @@ def test_empty_values_count_as_unset(clean_env: pytest.MonkeyPatch) -> None:
     assert settings.flower_url is None
     assert settings.log_level is None
     assert settings.allowed_hosts == ["localhost", "127.0.0.1"]
+
+
+def test_redis_url_is_built_from_host_and_port(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED.items():
+        clean_env.setenv(name, value)
+
+    assert make_settings().redis_url == "redis://redis:6379/0"
