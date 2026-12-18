@@ -321,6 +321,7 @@ To add a variable, add a field there and read it in `config/settings.py`.
 | `SECRET_KEY` | required | Long random string in production |
 | `POSTGRES_HOST`, `POSTGRES_PORT` | required | `localhost`/`5432` on the host; Compose sets host `postgres` |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | required | Also create the database in the `postgres` container |
+| `REDIS_HOST`, `REDIS_PORT` | required | Celery broker; `localhost`/`6379` on the host; Compose sets host `redis` |
 | `DEBUG` | `False` | |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
 | `CSRF_TRUSTED_ORIGINS` | empty | e.g. `https://invest.example.com` |

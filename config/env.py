@@ -59,10 +59,10 @@ class AppSettings(BaseSettings):
         default=None,
         description="Optional CoinGecko Demo API key; prices are fetched keyless without it.",
     )
-    celery_broker_url: str = Field(
-        default="redis://localhost:6379/0",
-        description="Celery broker (Redis) URL; use host `redis` inside Docker Compose.",
+    redis_host: str = Field(
+        description="Celery broker (Redis) host: `localhost` locally, `redis` in Docker Compose.",
     )
+    redis_port: int = Field(description="Redis port, usually 6379.")
     flower_url: str | None = Field(
         default=None,
         description="Flower URL for the admin sidebar link, e.g. http://localhost:5555.",

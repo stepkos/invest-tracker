@@ -19,7 +19,7 @@ COPY . .
 
 # collectstatic only needs settings to import; real values come at runtime.
 RUN SECRET_KEY=build POSTGRES_DB=build POSTGRES_USER=build POSTGRES_PASSWORD=build \
-    POSTGRES_HOST=localhost POSTGRES_PORT=5432 \
+    POSTGRES_HOST=localhost POSTGRES_PORT=5432 REDIS_HOST=localhost REDIS_PORT=6379 \
     python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 1000 app && chown -R app:app /app

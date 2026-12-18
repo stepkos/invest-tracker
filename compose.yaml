@@ -6,7 +6,7 @@ x-app: &app
   # Only what must differ inside the containers.
   environment: &app-env
     POSTGRES_HOST: postgres
-    CELERY_BROKER_URL: redis://redis:6379/0
+    REDIS_HOST: redis
 
 # celery-worker, celery-beat and celery-flower wait until server has run the migrations.
 x-celery: &celery
