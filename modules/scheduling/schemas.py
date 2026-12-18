@@ -3,19 +3,29 @@
 from modules.core.schemas import BaseFrozenSchema
 
 
-class DefaultPeriodicTask(BaseFrozenSchema):
-    """A schedule created by migrate.
+class CrontabScheduleSpec(BaseFrozenSchema):
+    """A crontab schedule; fields use cron syntax."""
 
-    Set either the crontab fields (`minute`, `hour`, cron syntax) or `every_seconds` for an
-    interval schedule. A `one_off` task runs once when enabled, then beat disables it again.
-    """
+    minute: str
+    hour: str
+    day_of_week: str = "*"
+    day_of_month: str = "*"
+    month_of_year: str = "*"
+
+
+class IntervalScheduleSpec(BaseFrozenSchema):
+    """An interval schedule: every `every` `period` (django-celery-beat period name)."""
+
+    every: int
+    period: str
+
+
+class DefaultPeriodicTask(BaseFrozenSchema):
+    """A periodic task created by migrate. A `one_off` task runs once when enabled."""
 
     name: str
     task: str
     description: str
-    minute: str | None = None
-    hour: str | None = None
-    day_of_week: str = "*"
-    every_seconds: int | None = None
+    schedule: CrontabScheduleSpec | IntervalScheduleSpec
     one_off: bool = False
     enabled: bool = True

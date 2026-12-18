@@ -164,7 +164,7 @@ broker. In Docker Compose:
 | `valuation.rebuild_valuations` | "Rebuild all valuations", disabled | `rebuild_valuations` |
 | `pricing.catch_up_prices` | "Catch up missed price sync", one-off, every 1 second, disabled | `catch_up_prices --force`: queues `fetch_prices` if the daily sync was missed |
 
-The schedules are created by `migrate` (a missing one is added, existing ones are kept) and edited in the admin under
+The schedules and periodic tasks are defined in `modules/scheduling/constants.py`, created by the first `migrate` and edited in the admin under
 **Periodic Tasks > Periodic tasks**: change the crontab, enable or disable, or add a schedule
 of your own. Task kwargs mirror the command options, e.g. `{"start": "2026-01-01",
 "sources": ["yahoo"]}` for `fetch_prices --from 2026-01-01 --source yahoo`, or

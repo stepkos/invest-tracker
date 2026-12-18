@@ -1,9 +1,9 @@
-"""Create the default periodic tasks; called by data migrations with historical models."""
+"""Create the default periodic tasks; called by the data migration with historical models."""
 
 from typing import Any
 
 from modules.scheduling.constants import DEFAULT_PERIODIC_TASKS, SCHEDULE_TIMEZONE
-from modules.scheduling.schemas import DefaultPeriodicTask
+from modules.scheduling.schemas import CrontabScheduleSpec, IntervalScheduleSpec
 
 
 def create_default_periodic_tasks(apps: Any) -> None:
@@ -17,31 +17,28 @@ def create_default_periodic_tasks(apps: Any) -> None:
                 "description": spec.description,
                 "one_off": spec.one_off,
                 "enabled": spec.enabled,
-                **schedule_fields(apps, spec),
+                **schedule_fields(apps, spec.schedule),
             },
         )
 
 
-def schedule_fields(apps: Any, spec: DefaultPeriodicTask) -> dict[str, Any]:
-    """The interval schedule of `spec` when it has `every_seconds`, else its crontab."""
-    if spec.every_seconds is not None:
+def schedule_fields(
+    apps: Any, schedule: CrontabScheduleSpec | IntervalScheduleSpec
+) -> dict[str, Any]:
+    """PeriodicTask fields pointing at the stored crontab or interval of `schedule`."""
+    if isinstance(schedule, IntervalScheduleSpec):
         IntervalSchedule = apps.get_model("django_celery_beat", "IntervalSchedule")
         interval, _ = IntervalSchedule.objects.get_or_create(
-            every=spec.every_seconds, period="seconds"
+            every=schedule.every, period=schedule.period
         )
         return {"interval": interval}
     CrontabSchedule = apps.get_model("django_celery_beat", "CrontabSchedule")
     crontab, _ = CrontabSchedule.objects.get_or_create(
-        minute=spec.minute,
-        hour=spec.hour,
-        day_of_week=spec.day_of_week,
-        day_of_month="*",
-        month_of_year="*",
-        timezone=SCHEDULE_TIMEZONE,
+        **schedule.model_dump(), timezone=SCHEDULE_TIMEZONE
     )
     return {"crontab": crontab}
 
 
-def delete_default_periodic_tasks(apps: Any, names: list[str]) -> None:
+def delete_default_periodic_tasks(apps: Any) -> None:
     PeriodicTask = apps.get_model("django_celery_beat", "PeriodicTask")
-    PeriodicTask.objects.filter(name__in=names).delete()
+    PeriodicTask.objects.filter(name__in=[spec.name for spec in DEFAULT_PERIODIC_TASKS]).delete()
