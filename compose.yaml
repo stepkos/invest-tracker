@@ -1,15 +1,12 @@
 x-app: &app
   build: .
+  # Settings come from .env (copy .env.example; CI copies .env.ci).
   env_file:
     - path: .env
-      required: false
+  # Only what must differ inside the containers.
   environment: &app-env
-    SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
-    DEBUG: ${DEBUG:-True}
-    DATABASE_URL: postgres://${POSTGRES_USER:-invest_tracker}:${POSTGRES_PASSWORD:-invest_tracker}@postgres:5432/${POSTGRES_DB:-invest_tracker}
-    CELERY_BROKER_URL: redis://redis:6379/0
-    FLOWER_URL: ${FLOWER_URL:-http://localhost:5555}
-    FETCH_PRICES_ON_STARTUP: ${FETCH_PRICES_ON_STARTUP:-False}
+    POSTGRES_HOST: postgres
+    REDIS_HOST: redis
 
 # celery-worker, celery-beat and celery-flower wait until server has run the migrations.
 x-celery: &celery
@@ -27,9 +24,9 @@ services:
   postgres:
     image: postgres:19
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-invest_tracker}
-      POSTGRES_USER: ${POSTGRES_USER:-invest_tracker}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-invest_tracker}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./.postgres_data:/var/lib/postgresql
     ports:
