@@ -3,7 +3,14 @@ from pydantic import ValidationError
 
 from config.env import AppSettings
 
-REQUIRED = {"SECRET_KEY": "s3cret", "DATABASE_URL": "postgres://u:p@postgres:5432/app"}
+REQUIRED = {
+    "SECRET_KEY": "s3cret",
+    "POSTGRES_DB": "app",
+    "POSTGRES_USER": "u",
+    "POSTGRES_PASSWORD": "p",
+    "POSTGRES_HOST": "postgres",
+    "POSTGRES_PORT": "5432",
+}
 
 
 @pytest.fixture
@@ -42,7 +49,9 @@ def test_comma_separated_lists_are_split(clean_env: pytest.MonkeyPatch) -> None:
 
 
 def test_missing_required_var_fails_fast(clean_env: pytest.MonkeyPatch) -> None:
-    clean_env.setenv("DATABASE_URL", REQUIRED["DATABASE_URL"])
+    for name, value in REQUIRED.items():
+        if name != "SECRET_KEY":
+            clean_env.setenv(name, value)
 
     with pytest.raises(ValidationError, match="secret_key"):
         make_settings()
@@ -55,3 +64,17 @@ def test_invalid_log_level_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValidationError, match="log_level"):
         make_settings()
+
+
+def test_empty_values_count_as_unset(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED.items():
+        clean_env.setenv(name, value)
+    clean_env.setenv("FLOWER_URL", "")
+    clean_env.setenv("LOG_LEVEL", "")
+    clean_env.setenv("ALLOWED_HOSTS", "")
+
+    settings = make_settings()
+
+    assert settings.flower_url is None
+    assert settings.log_level is None
+    assert settings.allowed_hosts == ["localhost", "127.0.0.1"]

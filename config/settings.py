@@ -6,7 +6,6 @@ the typed interface for environment variables. See `.env.example` for the full l
 
 import datetime as dt
 
-import dj_database_url
 from django.templatetags.static import static
 from django.urls import reverse_lazy
 from import_export.formats.base_formats import CSV, XLSX
@@ -75,7 +74,14 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
-    "default": dj_database_url.parse(app_settings.database_url),
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": app_settings.postgres_db,
+        "USER": app_settings.postgres_user,
+        "PASSWORD": app_settings.postgres_password.get_secret_value(),
+        "HOST": app_settings.postgres_host,
+        "PORT": app_settings.postgres_port,
+    },
 }
 
 AUTH_PASSWORD_VALIDATORS = [

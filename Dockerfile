@@ -18,7 +18,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY . .
 
 # collectstatic only needs settings to import; real values come at runtime.
-RUN SECRET_KEY=build DATABASE_URL=sqlite:////tmp/build.sqlite3 \
+RUN SECRET_KEY=build POSTGRES_DB=build POSTGRES_USER=build POSTGRES_PASSWORD=build \
+    POSTGRES_HOST=localhost POSTGRES_PORT=5432 \
     python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 1000 app && chown -R app:app /app
