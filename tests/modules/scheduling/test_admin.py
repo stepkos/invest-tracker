@@ -10,7 +10,7 @@ from django_celery_beat.models import CrontabSchedule, IntervalSchedule, Periodi
 from django_celery_results.models import GroupResult, TaskResult
 
 from modules.scheduling.admin import result_output
-from modules.scheduling.constants import FETCH_PRICES_TASK
+from modules.scheduling.constants import CATCH_UP_PRICES_TASK, FETCH_PRICES_TASK
 from tests.helpers import admin_url
 
 pytestmark = pytest.mark.django_db
@@ -25,6 +25,16 @@ def test_default_schedules_exist() -> None:
     assert (daily.crontab.minute, daily.crontab.hour) == ("30", "22")
     assert str(daily.crontab.timezone) == "Europe/Warsaw"
     assert not rebuild.enabled
+
+
+def test_catch_up_task_is_one_off_every_second() -> None:
+    catch_up = PeriodicTask.objects.get(name="Catch up missed price sync")
+
+    assert catch_up.task == CATCH_UP_PRICES_TASK
+    assert catch_up.one_off
+    assert not catch_up.enabled
+    assert (catch_up.interval.every, catch_up.interval.period) == (1, IntervalSchedule.SECONDS)
+    assert catch_up.crontab is None
 
 
 @pytest.mark.parametrize(
