@@ -162,8 +162,9 @@ broker. In Docker Compose:
 | --- | --- | --- |
 | `pricing.fetch_prices` | "Daily price sync", every day 22:30 Europe/Warsaw | `fetch_prices`, then rebuilds values |
 | `valuation.rebuild_valuations` | "Rebuild all valuations", disabled | `rebuild_valuations` |
+| `pricing.catch_up_prices` | "Catch up missed price sync", one-off, every 1 second, disabled | `catch_up_prices --force`: queues `fetch_prices` if the daily sync was missed |
 
-Both schedules are created by the first `migrate` and edited in the admin under
+The schedules are created by `migrate` (a missing one is added, existing ones are kept) and edited in the admin under
 **Periodic Tasks > Periodic tasks**: change the crontab, enable or disable, or add a schedule
 of your own. Task kwargs mirror the command options, e.g. `{"start": "2026-01-01",
 "sources": ["yahoo"]}` for `fetch_prices --from 2026-01-01 --source yahoo`, or
@@ -181,6 +182,8 @@ price or FX rate is from today once the sync time has passed, otherwise from yes
 (Friday on weekends). The sync time is read from the "Daily price sync" crontab, so an
 edit in the admin moves it too. It is off by default; set `FETCH_PRICES_ON_STARTUP=True`
 (e.g. in `.env` or the deployment's variables) to turn it on. `--force` checks regardless.
+To run the same check by hand, use **Run now** on "Catch up missed price sync", or tick its
+**Enabled**: as a one-off task on a 1-second interval, beat runs it once and disables it again.
 
 Every run is stored under **Celery Results > Task results** with its status, worker and
 times, and its **Output**: everything the command printed plus the log records written while it

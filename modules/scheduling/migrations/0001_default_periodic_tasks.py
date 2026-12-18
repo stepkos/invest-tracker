@@ -2,35 +2,19 @@
 
 from django.db import migrations
 
-from modules.scheduling.constants import DEFAULT_PERIODIC_TASKS, SCHEDULE_TIMEZONE
+from modules.scheduling.constants import DEFAULT_PERIODIC_TASKS
+from modules.scheduling.services import (
+    create_default_periodic_tasks,
+    delete_default_periodic_tasks,
+)
 
 
 def create_periodic_tasks(apps, schema_editor):
-    CrontabSchedule = apps.get_model("django_celery_beat", "CrontabSchedule")
-    PeriodicTask = apps.get_model("django_celery_beat", "PeriodicTask")
-    for spec in DEFAULT_PERIODIC_TASKS:
-        crontab, _ = CrontabSchedule.objects.get_or_create(
-            minute=spec.minute,
-            hour=spec.hour,
-            day_of_week=spec.day_of_week,
-            day_of_month="*",
-            month_of_year="*",
-            timezone=SCHEDULE_TIMEZONE,
-        )
-        PeriodicTask.objects.get_or_create(
-            name=spec.name,
-            defaults={
-                "task": spec.task,
-                "description": spec.description,
-                "crontab": crontab,
-                "enabled": spec.enabled,
-            },
-        )
+    create_default_periodic_tasks(apps)
 
 
 def delete_periodic_tasks(apps, schema_editor):
-    PeriodicTask = apps.get_model("django_celery_beat", "PeriodicTask")
-    PeriodicTask.objects.filter(name__in=[spec.name for spec in DEFAULT_PERIODIC_TASKS]).delete()
+    delete_default_periodic_tasks(apps, [spec.name for spec in DEFAULT_PERIODIC_TASKS])
 
 
 class Migration(migrations.Migration):
