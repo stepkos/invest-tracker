@@ -38,7 +38,7 @@ def history_start(period: HistoryPeriod, end: dt.date) -> dt.date | None:
 
 def chart_color(slot: int) -> str:
     """CSS color of a categorical slot (0-based); the dashboard template defines the variables
-    with light and dark steps. Slots past the palette get the neutral "Other" color."""
+    with light and dark steps. Slots past the palette get the neutral OTHER_COLOR."""
     if slot < len(CHART_COLORS_LIGHT):
         return f"var(--chart-{slot + 1})"
     return OTHER_COLOR

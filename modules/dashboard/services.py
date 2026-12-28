@@ -1,19 +1,12 @@
 """Builds the dashboard from stored daily valuations (one query per widget)."""
 
 import datetime as dt
-from collections.abc import Callable, Mapping
 from decimal import Decimal
 
 from django.db.models import F
 from django.urls import reverse
 
-from modules.dashboard.constants import (
-    CHART_COLORS_LIGHT,
-    OTHER_COLOR,
-    OTHER_LABEL,
-    UNIT_NAMES,
-    HistoryPeriod,
-)
+from modules.dashboard.constants import UNIT_NAMES, HistoryPeriod
 from modules.dashboard.schemas import Breakdown, Dashboard, HistoryPoint, HoldingRow, Slice
 from modules.dashboard.utils import chart_color, history_start, share_percent
 from modules.portfolio.constants import AssetType, Unit
@@ -77,63 +70,35 @@ def asset_type_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdo
     """Value per asset type; each type keeps the color slot of its place in AssetType."""
     order = list(AssetType.values)
     totals = day.totals_by("holding__asset__asset_type")
-    slices = categorical_slices(
-        totals,
-        total,
-        slot_of=order.index,
-        name_of=lambda value: str(AssetType(value).label),
-    )
+    slices = [
+        Slice(
+            name=str(AssetType(asset_type).label),
+            value_pln=value,
+            share=share_percent(value, total),
+            color=chart_color(order.index(asset_type)),
+        )
+        for asset_type, value in totals.items()
+    ]
     return Breakdown(key="asset_type", title="By asset type", slices=slices)
 
 
 def location_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdown:
-    """Value per location; colors follow the alphabetical order of all locations."""
-    locations = list(Location.objects.order_by("name"))
-    slot = {location.pk: index for index, location in enumerate(locations)}
-    names = {location.pk: location.name for location in locations}
-    totals = day.totals_by("holding__location")
-    slices = categorical_slices(totals, total, slot_of=slot.__getitem__, name_of=names.__getitem__)
-    return Breakdown(key="location", title="By location", slices=slices)
+    """Value per location held on the day, largest first, colored by that rank.
 
-
-def categorical_slices[K](
-    totals: Mapping[K, Decimal],
-    total: Decimal,
-    *,
-    slot_of: Callable[[K], int],
-    name_of: Callable[[K], str],
-) -> list[Slice]:
-    """Slices in the order of `totals` (largest first), colored by each category's fixed slot.
-
-    Categories whose slot is past the palette are summed into one "Other" slice at the end.
+    Every location gets its own slice; those ranked past the palette take the neutral color.
     """
-    slices: list[Slice] = []
-    other = Decimal(0)
-    has_other = False
-    for key, value in totals.items():
-        slot = slot_of(key)
-        if slot >= len(CHART_COLORS_LIGHT):
-            other += value
-            has_other = True
-            continue
-        slices.append(
-            Slice(
-                name=name_of(key),
-                value_pln=value,
-                share=share_percent(value, total),
-                color=chart_color(slot),
-            )
+    totals = day.totals_by("holding__location")
+    locations = Location.objects.in_bulk(totals.keys())
+    slices = [
+        Slice(
+            name=locations[pk].name,
+            value_pln=value,
+            share=share_percent(value, total),
+            color=chart_color(rank),
         )
-    if has_other:
-        slices.append(
-            Slice(
-                name=OTHER_LABEL,
-                value_pln=other,
-                share=share_percent(other, total),
-                color=OTHER_COLOR,
-            )
-        )
-    return slices
+        for rank, (pk, value) in enumerate(totals.items())
+    ]
+    return Breakdown(key="location", title="By location", slices=slices)
 
 
 def holding_rows(day: DailyValuationQuerySet, total: Decimal) -> list[HoldingRow]:
