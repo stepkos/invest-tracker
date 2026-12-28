@@ -87,12 +87,22 @@ def asset_type_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdo
 
 
 def location_breakdown(day: DailyValuationQuerySet, total: Decimal) -> Breakdown:
-    """Value per location; colors follow the alphabetical order of all locations."""
-    locations = list(Location.objects.order_by("name"))
-    slot = {location.pk: index for index, location in enumerate(locations)}
-    names = {location.pk: location.name for location in locations}
+    """Value per location held on the day, largest first, colored by that rank.
+
+    Every location gets its own slice: past the palette they take the neutral color instead
+    of folding into "Other", so a large location never hides behind the alphabet.
+    """
     totals = day.totals_by("holding__location")
-    slices = categorical_slices(totals, total, slot_of=slot.__getitem__, name_of=names.__getitem__)
+    locations = Location.objects.in_bulk(totals.keys())
+    slices = [
+        Slice(
+            name=locations[pk].name,
+            value_pln=value,
+            share=share_percent(value, total),
+            color=chart_color(rank),
+        )
+        for rank, (pk, value) in enumerate(totals.items())
+    ]
     return Breakdown(key="location", title="By location", slices=slices)
 
 

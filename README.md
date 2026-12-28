@@ -205,7 +205,9 @@ last day that has daily values:
   holdings have no value that day (linking to those rows);
 - a line chart of the portfolio value per day over the period;
 - doughnut charts with a value and share table by wallet label (in each label's own color, with
-  its target share when set), by asset type and by location;
+  its target share when set), by asset type and by location. Every slice is largest first; the
+  location chart shows each location held that day as its own slice, colored by its rank (from
+  the ninth on in neutral grey), and leaves out locations that hold nothing;
 - a holdings table with quantity, price, value and share, largest first;
 - with bonds: the cost of redeeming them all early that day and the total left after it, and
   the cost per bond holding under its value.

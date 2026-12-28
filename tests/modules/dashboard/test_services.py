@@ -87,10 +87,10 @@ def test_breakdowns(valued_holdings: dict[str, Holding]) -> None:
     ]
     assert by_type.slices[-1].value_pln == 0
     assert not by_type.has_targets
-    # Locations take slots in name order: Bank 1, XTB 2.
+    # Locations are colored by their rank on the day, largest first.
     assert [(s.name, s.color) for s in by_location.slices] == [
-        ("XTB", "var(--chart-2)"),
-        ("Bank", "var(--chart-1)"),
+        ("XTB", "var(--chart-1)"),
+        ("Bank", "var(--chart-2)"),
     ]
 
 
@@ -111,17 +111,24 @@ def test_holding_rows_largest_first_and_missing_last(
     assert rows[0].asset_url.endswith(f"/{valued_holdings['etf'].asset.pk}/change/")
 
 
-def test_locations_past_the_palette_fold_into_other() -> None:
-    # Ten locations named so that their slots are 0..9; the last two fold.
+def test_every_location_gets_its_own_slice_ranked_by_value() -> None:
+    # Ten locations whose value falls with the name, so the last names are the largest and
+    # would have folded into "Other" under alphabetical slots.
     for index in range(10):
         holding = HoldingFactory.create(location=LocationFactory.create(name=f"loc {index:02}"))
         DailyValuationFactory.create(date=LAST_DAY, holding=holding, value_pln=Decimal(index + 1))
+    LocationFactory.create(name="empty")
 
     by_location = build_dashboard(HistoryPeriod.YEAR).breakdowns[2]
 
-    assert len(by_location.slices) == 9
-    other = by_location.slices[-1]
-    assert (other.name, other.value_pln, other.color) == (OTHER_LABEL, Decimal(19), OTHER_COLOR)
+    assert [s.name for s in by_location.slices] == [f"loc {index:02}" for index in range(9, -1, -1)]
+    assert [s.color for s in by_location.slices[:8]] == [f"var(--chart-{n})" for n in range(1, 9)]
+    # Past the palette: the neutral color, but still a slice of its own.
+    assert [(s.name, s.color) for s in by_location.slices[8:]] == [
+        ("loc 01", OTHER_COLOR),
+        ("loc 00", OTHER_COLOR),
+    ]
+    assert OTHER_LABEL not in [s.name for s in by_location.slices]
     assert sum(item.value_pln for item in by_location.slices) == Decimal(55)
 
 
