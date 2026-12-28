@@ -5,8 +5,8 @@ from decimal import Decimal
 
 import pytest
 
-from modules.dashboard.constants import OTHER_COLOR, OTHER_LABEL, HistoryPeriod
-from modules.dashboard.services import build_dashboard, categorical_slices, unit_label
+from modules.dashboard.constants import OTHER_COLOR, HistoryPeriod
+from modules.dashboard.services import build_dashboard, unit_label
 from modules.portfolio.constants import Unit
 from modules.portfolio.models import Holding
 from modules.valuation.models import DailyValuation
@@ -112,8 +112,7 @@ def test_holding_rows_largest_first_and_missing_last(
 
 
 def test_every_location_gets_its_own_slice_ranked_by_value() -> None:
-    # Ten locations whose value falls with the name, so the last names are the largest and
-    # would have folded into "Other" under alphabetical slots.
+    # Ten locations, the last names being the largest, so rank and alphabetical order differ.
     for index in range(10):
         holding = HoldingFactory.create(location=LocationFactory.create(name=f"loc {index:02}"))
         DailyValuationFactory.create(date=LAST_DAY, holding=holding, value_pln=Decimal(index + 1))
@@ -128,16 +127,7 @@ def test_every_location_gets_its_own_slice_ranked_by_value() -> None:
         ("loc 01", OTHER_COLOR),
         ("loc 00", OTHER_COLOR),
     ]
-    assert OTHER_LABEL not in [s.name for s in by_location.slices]
     assert sum(item.value_pln for item in by_location.slices) == Decimal(55)
-
-
-def test_categorical_slices_without_folding() -> None:
-    slices = categorical_slices(
-        {"a": Decimal(1), "b": Decimal(3)}, Decimal(4), slot_of=ord, name_of=str.upper
-    )
-    # ord("a") = 97 is past the palette, so both fold.
-    assert [(s.name, s.value_pln) for s in slices] == [(OTHER_LABEL, Decimal(4))]
 
 
 @pytest.mark.parametrize(

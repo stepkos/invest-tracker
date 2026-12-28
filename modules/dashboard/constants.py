@@ -24,8 +24,9 @@ HISTORY_PERIOD_DAYS: dict[HistoryPeriod, int] = {
 }
 
 # Categorical chart colors in a fixed, colorblind-checked order (light and dark steps of the
-# same eight hues). A category keeps its slot whatever its value, so colors never jump
-# between days; categories past the last slot fold into "Other".
+# same eight hues). Asset types keep a fixed slot whatever their value; locations take slots by
+# their rank on the day, so their colors can change between days. Slots past the last one get
+# OTHER_COLOR.
 CHART_COLORS_LIGHT = (
     "#257de0",
     "#f47230",
@@ -47,7 +48,6 @@ CHART_COLORS_DARK = (
     "#eb6263",
 )
 OTHER_COLOR = "#9c9c9c"
-OTHER_LABEL = "Other"
 # Decimal places of the shares shown in %.
 SHARE_DECIMALS = 1
 # How quantities are counted in the holdings table (cash shows its currency code instead).
